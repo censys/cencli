@@ -108,6 +108,10 @@ The `search` command allows you to perform Censys Platform searches, either glob
 
 ![search](examples/search/search.gif)
 
+### Favicon
+
+The `favicon search` command hashes favicon images (local files, globs, or URLs) and finds the hosts and web properties that serve them, e.g. `censys favicon search assets/*`. It computes the SHA-256, MD5 and Shodan-compatible MurmurHash3 hashes the Platform indexes, runs one search per favicon, and labels every result with the file it matched. Use `--print-only` to see the hashes and queries without calling the API. See the [favicon command docs](./docs/commands/FAVICON.md) for more details.
+
 ### Aggregate
 
 The `aggregate` command allows you to perform aggregate queries, either globally or within a collection. See the [aggregate command docs](./docs/commands/AGGREGATE.md) for more details.

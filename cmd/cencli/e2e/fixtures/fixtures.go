@@ -37,5 +37,6 @@ func Fixtures() map[string][]Fixture {
 		"org":       orgFixtures,
 		"tags":      tagsFixtures,
 		"scan":      scanFixtures,
+		"favicon":   faviconFixtures,
 	}
 }
