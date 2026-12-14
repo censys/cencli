@@ -15,6 +15,7 @@ import (
 	configcmd "github.com/censys/cencli/internal/command/config"
 	creditscmd "github.com/censys/cencli/internal/command/credits"
 	enrichcmd "github.com/censys/cencli/internal/command/enrich"
+	faviconcmd "github.com/censys/cencli/internal/command/favicon"
 	historycmd "github.com/censys/cencli/internal/command/history"
 	orgcmd "github.com/censys/cencli/internal/command/org"
 	scancmd "github.com/censys/cencli/internal/command/scan"
@@ -74,6 +75,7 @@ func (c *Command) Init() error {
 		completioncmd.NewCompletionCommand(c.Context),
 		historycmd.NewHistoryCommand(c.Context),
 		searchcmd.NewSearchCommand(c.Context),
+		faviconcmd.NewFaviconCommand(c.Context),
 		aggregatecmd.NewAggregateCommand(c.Context),
 		censeyecmd.NewCenseyeCommand(c.Context),
 		creditscmd.NewCreditsCommand(c.Context),

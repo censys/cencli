@@ -14,6 +14,7 @@ Available Commands:
   config      Manage configuration
   credits     Display credit details for your Censys account
   enrich      Enrich host IPs with curated Censys data for high-volume SOC lookups
+  favicon     Find hosts and web properties by favicon
   history     Retrieve historical data for hosts, web properties, and certificates
   org         Manage and view organization details
   scan        Request live rescans of web properties and track scan status
