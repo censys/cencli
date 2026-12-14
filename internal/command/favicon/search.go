@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/samber/mo"
@@ -21,13 +20,12 @@ import (
 	"github.com/censys/cencli/internal/pkg/favicon"
 	"github.com/censys/cencli/internal/pkg/flags"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/pkg/formatter/short"
 	"github.com/censys/cencli/internal/pkg/styles"
 	"github.com/censys/cencli/internal/version"
 )
 
 const (
-	searchCmdName = "favicon search"
+	searchCmdName = "search"
 
 	defaultPageSize = 100
 	minPageSize     = 1
@@ -45,7 +43,7 @@ type SearchCommand struct {
 	searchSvc  search.Service
 	httpClient *http.Client
 	// flags the command uses
-	flags searchFlags
+	flags searchCommandFlags
 	// state - populated by PreRun
 	hashType     favicon.HashType
 	printOnly    bool
@@ -59,7 +57,7 @@ type SearchCommand struct {
 	results  []faviconSearchResult
 }
 
-type searchFlags struct {
+type searchCommandFlags struct {
 	orgID        flags.OrgIDFlag
 	collectionID flags.UUIDFlag
 	fields       flags.StringSliceFlag
@@ -401,38 +399,15 @@ func (c *SearchCommand) RenderTemplate() cenclierrors.CencliError {
 	return c.PrintDataWithTemplate(config.TemplateEntitySearchResult, c.prepareSearchData())
 }
 
+// RenderShort renders one section per favicon (or the hashes and queries with
+// --print-only).
 func (c *SearchCommand) RenderShort() cenclierrors.CencliError {
 	if c.printOnly {
-		formatter.Println(formatter.Stdout, c.renderPrintOnlyShort())
+		formatter.Println(formatter.Stdout, renderPrintOnlyShort(c.favicons))
 		return nil
 	}
-	var b strings.Builder
-	for i, r := range c.results {
-		if i > 0 {
-			b.WriteString("\n\n")
-		}
-		b.WriteString(c.shortHeader(r.favicon, r.result))
-		if hits := short.SearchHits(r.result.Hits); hits != "" {
-			b.WriteString("\n\n")
-			b.WriteString(hits)
-		}
-	}
-	formatter.Println(formatter.Stdout, b.String())
+	formatter.Println(formatter.Stdout, renderResultsShort(c.results))
 	return nil
-}
-
-func (c *SearchCommand) shortHeader(fav hashedFavicon, res search.Result) string {
-	b := short.NewBlock()
-	b.SeparatorWithLabel(fmt.Sprintf("%s (%s)", fav.Source, hitCountLabel(len(res.Hits), res.TotalHits)))
-	writeHashFields(b, fav)
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func writeHashFields(b *short.Block, fav hashedFavicon) {
-	b.Field("SHA-256", fav.SHA256)
-	b.Field("MD5", fav.MD5)
-	b.Field("Shodan", fmt.Sprintf("%d", fav.Shodan))
-	b.Field("Query", fav.Query)
 }
 
 // renderPrintOnly prints the hashes and queries through PrintData, so data
@@ -442,36 +417,12 @@ func (c *SearchCommand) renderPrintOnly() cenclierrors.CencliError {
 	return c.PrintData(c, c.favicons)
 }
 
-func (c *SearchCommand) renderPrintOnlyShort() string {
-	var out strings.Builder
-	for i, fav := range c.favicons {
-		if i > 0 {
-			out.WriteString("\n")
-		}
-		b := short.NewBlock()
-		b.SeparatorWithLabel(fav.Source)
-		writeHashFields(b, fav)
-		out.WriteString(b.String())
-	}
-	return strings.TrimRight(out.String(), "\n")
-}
-
 func (c *SearchCommand) printSummary(fav hashedFavicon, res search.Result) {
 	if c.Config().Quiet {
 		return
 	}
 	msg := fmt.Sprintf("%s: %s", fav.Source, hitCountLabel(len(res.Hits), res.TotalHits))
 	formatter.Println(formatter.Stderr, styles.GlobalStyles.Info.Render(msg))
-}
-
-func hitCountLabel(fetched int, total int64) string {
-	if int64(fetched) < total {
-		return fmt.Sprintf("%d of %d hits", fetched, total)
-	}
-	if fetched == 1 {
-		return "1 hit"
-	}
-	return fmt.Sprintf("%d hits", fetched)
 }
 
 func (c *SearchCommand) warnSkipped(s favicon.Skipped) {
