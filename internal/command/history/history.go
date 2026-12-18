@@ -85,7 +85,7 @@ func (c *Command) Init() error {
 	c.flags.start = flags.NewTimestampFlag(c.Flags(), false, "start", "s", mo.None[time.Time](), "start time")
 	c.flags.end = flags.NewTimestampFlag(c.Flags(), false, "end", "e", mo.None[time.Time](), "end time")
 	c.flags.duration = flags.NewHumanDurationFlag(c.Flags(), false, "duration", "d", mo.Some(7*24*time.Hour), "time window (e.g., 1d, 1w, 1y, 2h). Defaults to 7d")
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.mode = flags.NewStringFlag(c.Flags(), false, "mode", "", modeSnapshots,
 		"web property history source: snapshots (one lookup per day) or events (scan timeline)")
 	return nil
@@ -151,7 +151,7 @@ func (c *Command) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliE
 	// Route through the credential-aware resolver: --org-id applies only to
 	// personal access tokens, so this rejects it when the credential defines the
 	// organization itself, and otherwise supplies the credential's organization.
-	c.orgID, err = c.ResolveOrgID(cmd.Context(), flagOrgID)
+	c.orgID, err = c.ResolveOrgID(flagOrgID)
 	if err != nil {
 		return err
 	}

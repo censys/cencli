@@ -11,6 +11,7 @@ import (
 	"time"
 
 	censys "github.com/censys/censys-sdk-go"
+	"github.com/censys/censys-sdk-go/models/components"
 	"github.com/samber/mo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,7 @@ func newTestGlobalDataSDK(t *testing.T, handler http.HandlerFunc) *globalDataSDK
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return newGlobalDataSDK(&censysSDK{
-		client: censys.New(censys.WithServerURL(srv.URL), censys.WithSecurity("test-token")),
+		client: censys.New(censys.WithServerURL(srv.URL), censys.WithSecurity(components.Security{PersonalAccessToken: censys.Pointer("test-token")})),
 		retryStrategy: config.RetryStrategy{
 			MaxAttempts: 3,
 			BaseDelay:   time.Millisecond,

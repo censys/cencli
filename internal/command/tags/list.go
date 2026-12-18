@@ -100,7 +100,7 @@ func (c *ListCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *ListCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.privacy = flags.NewStringFlag(c.Flags(), false, "privacy", "", "", "filter by privacy (private, shared)")
 	c.flags.name = flags.NewStringFlag(c.Flags(), false, "name", "", "", "filter by exact tag name")
 	c.flags.createdBy = flags.NewUUIDFlag(c.Flags(), false, "created-by", "", mo.None[uuid.UUID](),
@@ -200,7 +200,7 @@ func (c *ListCommand) resolveTagsService() cenclierrors.CencliError {
 
 func (c *ListCommand) parseOrgIDFlag() cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	return err
 }
 

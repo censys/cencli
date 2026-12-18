@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/censys/cencli/cmd/cencli/e2e/fixtures"
@@ -49,9 +50,11 @@ func runFixtureTest(
 			t.Skip(reason)
 		}
 	}
+	env := append(lib.BaseEnv(), lib.E2EEnvVars(dataDir)...)
 	if fixture.NeedsAuth {
-		err := lib.ConfigureAuth(dataDir, binaryPath)
+		authEnv, err := lib.AuthEnv()
 		require.NoError(t, err, "Failed to configure auth for fixture %s", fixture.Name)
+		env = append(env, authEnv...)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), fixture.Timeout)
@@ -66,11 +69,42 @@ func runFixtureTest(
 	}
 
 	cmd := exec.CommandContext(ctx, binaryPath, cmdArgs...)
-	cmd.Env = append(os.Environ(), lib.E2EEnvVars(dataDir)...)
+	cmd.Env = env
 
 	result := lib.RunCommand(cmd)
 	require.NoError(t, result.Error, "failed to run command for fixture %s", fixture.Name)
 
 	require.Equal(t, fixture.ExitCode, result.ExitCode, "unexpected exit code, stderr: %s", string(result.Stderr))
 	fixture.Assert(t, result.Stdout, result.Stderr)
+}
+
+// TestE2EAuthLoginWithTokenFromStdin saves the test token as a profile from
+// stdin, then runs a command with no credential variables at all.
+func TestE2EAuthLoginWithTokenFromStdin(t *testing.T) {
+	if os.Getenv(enableE2ETestsEnvVar) != "true" {
+		t.Skip("E2E tests are disabled. Set " + enableE2ETestsEnvVar + " to 'true' to run these tests")
+		return
+	}
+	binaryPath := lib.FindBinary()
+	require.NotEmpty(t, binaryPath, "Binary not built; run 'make censys' first")
+	token, orgID := os.Getenv(lib.AuthEnvVar), os.Getenv(lib.OrgIDEnvVar)
+	require.NotEmpty(t, token, lib.AuthEnvVar+" must be set")
+	require.NotEmpty(t, orgID, lib.OrgIDEnvVar+" must be set")
+
+	env := append(lib.BaseEnv(), lib.E2EEnvVars(t.TempDir())...)
+
+	login := exec.Command(binaryPath, "auth", "login", "--with-token", "--org-id", orgID)
+	login.Env = env
+	login.Stdin = strings.NewReader(token + "\n")
+	result := lib.RunCommand(login)
+	require.NoError(t, result.Error)
+	require.Equal(t, 0, result.ExitCode, "stderr: %s", string(result.Stderr))
+	require.NotContains(t, string(result.Stdout)+string(result.Stderr), token)
+
+	status := exec.Command(binaryPath, "auth", "status", "--output-format", "json")
+	status.Env = env
+	result = lib.RunCommand(status)
+	require.Equal(t, 0, result.ExitCode, "stderr: %s", string(result.Stderr))
+	require.Contains(t, string(result.Stdout), `"profile": "default"`)
+	require.Contains(t, string(result.Stdout), orgID)
 }

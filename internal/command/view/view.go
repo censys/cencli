@@ -85,7 +85,7 @@ func (c *Command) Examples() []string {
 func (c *Command) Init() error {
 	// initialize command-specific flags
 	c.flags.inputFile = flags.NewFileFlag(c.Flags(), false, "input-file", "i", "file to read the assets from. Overrides the positional argument.")
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.atTime = flags.NewTimestampFlag(c.Flags(), false, "at-time", "", mo.None[time.Time](), "view data as of this time (certificates not supported)")
 	// add aliases: --at and -a
 	c.flags.atTime.AddAlias("at", "a", "Alias for --at-time")
@@ -163,7 +163,7 @@ func (c *Command) parseOrgIDFlag(ctx context.Context) cenclierrors.CencliError {
 	// Route through the credential-aware resolver: --org-id applies only to
 	// personal access tokens, so this rejects it when the credential defines the
 	// organization itself, and otherwise supplies the credential's organization.
-	c.orgID, err = c.ResolveOrgID(ctx, flagOrgID)
+	c.orgID, err = c.ResolveOrgID(flagOrgID)
 	if err != nil {
 		return err
 	}

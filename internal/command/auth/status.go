@@ -3,14 +3,13 @@ package auth
 import (
 	"context"
 	"errors"
-	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/censys/cencli/internal/command"
 	"github.com/censys/cencli/internal/pkg/cenclierrors"
 	"github.com/censys/cencli/internal/pkg/credential"
-	authdom "github.com/censys/cencli/internal/pkg/domain/auth"
 	"github.com/censys/cencli/internal/pkg/formatter"
 	"github.com/censys/cencli/internal/pkg/oauth"
 )
@@ -20,26 +19,30 @@ type statusCommand struct {
 	result statusResult
 }
 
-// statusResult is the machine-readable view of the active credential, rendered
+// statusResult is the machine-readable view of the chosen credential, rendered
 // directly for data output (json/yaml/tree) and summarized by RenderShort.
 type statusResult struct {
-	Authenticated    bool   `json:"authenticated"`
-	Method           string `json:"method,omitempty"` // "oauth" | "personal_access_token"
-	Account          string `json:"account,omitempty"`
-	Token            string `json:"token,omitempty"`           // personal access token description
-	Scope            string `json:"scope,omitempty"`           // "organization" | "free_account" (oauth only)
-	OrganizationID   string `json:"organization_id,omitempty"` // oauth org-bound session
-	OrganizationName string `json:"organization_name,omitempty"`
+	Authenticated    bool       `json:"authenticated"`
+	Source           string     `json:"source,omitempty"`
+	Profile          string     `json:"profile,omitempty"`
+	Kind             string     `json:"kind,omitempty"`
+	Account          string     `json:"account,omitempty"`
+	ClientID         string     `json:"client_id,omitempty"`
+	Scope            string     `json:"scope,omitempty"`
+	OrganizationID   string     `json:"organization_id,omitempty"`
+	OrganizationName string     `json:"organization_name,omitempty"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
 }
 
-// Values for statusResult.Method and .Scope. They are part of the data output
-// contract, so they are named rather than inlined at each use.
+// Values for statusResult.Scope. They are part of the data output contract.
 const (
-	methodOAuth = "oauth"
-	methodPAT   = "personal_access_token"
-
+	// scopeOrganization: the credential is bound to one organization.
 	scopeOrganization = "organization"
-	scopeFreeAccount  = "free_account"
+	// scopeFreeAccount: a browser login bound to the free account.
+	scopeFreeAccount = "free_account"
+	// scopePerCommand: a personal access token, whose organization can change
+	// per command.
+	scopePerCommand = "per_command"
 )
 
 var _ command.Command = (*statusCommand)(nil)
@@ -51,10 +54,14 @@ func newStatusCommand(cmdContext *command.Context) *statusCommand {
 }
 
 func (c *statusCommand) Use() string   { return "status" }
-func (c *statusCommand) Short() string { return "Show the credential used for API requests" }
+func (c *statusCommand) Short() string { return "Show the credential the next command will use" }
 func (c *statusCommand) Long() string {
-	return `Show which credential (OAuth2 login or personal access token) is currently
-used to authenticate API requests.`
+	return `Show the credential the next command will use, and where it came from:
+--profile, the CENSYS_API_TOKEN or CENSYS_CLIENT_ID environment variables,
+CENSYS_PROFILE, or the active profile.
+
+This makes no network call, except for a Service Account from the environment,
+where it asks the authorization server for the organization.`
 }
 
 func (c *statusCommand) Args() command.PositionalArgs { return command.ExactArgs(0) }
@@ -80,82 +87,110 @@ func (c *statusCommand) Run(cmd *cobra.Command, args []string) cenclierrors.Cenc
 	return c.PrintData(c, c.result)
 }
 
-// gatherStatus resolves the active credential into a statusResult.
 func (c *statusCommand) gatherStatus(ctx context.Context) (statusResult, cenclierrors.CencliError) {
-	cred, kind, err := credential.Active(ctx, c.Store())
+	sel, err := c.SelectCredential(ctx)
+	if errors.Is(err, credential.ErrNoCredential) {
+		return statusResult{Authenticated: false}, nil
+	}
 	if err != nil {
-		if errors.Is(err, authdom.ErrAuthNotFound) {
-			return statusResult{Authenticated: false}, nil
-		}
 		return statusResult{}, cenclierrors.NewCencliError(err)
 	}
 
-	switch kind {
-	case credential.KindPersonalAccessToken:
-		return statusResult{
-			Authenticated: true,
-			Method:        methodPAT,
-			Token:         cred.Description,
-		}, nil
-
-	case credential.KindOAuth:
-		sess, parseErr := oauth.ParseSession(cred.Value)
-		if parseErr != nil {
-			return statusResult{}, cenclierrors.NewCencliError(fmt.Errorf("%w (run `censys auth login` to log in again)", parseErr))
-		}
-
-		result := statusResult{
-			Authenticated: true,
-			Method:        methodOAuth,
-			Account:       sess.Account(),
-		}
-		if sess.OrgID != "" {
-			result.Scope = scopeOrganization
-			result.OrganizationID = sess.OrgID
-			result.OrganizationName = sess.OrgName
-		} else {
-			result.Scope = scopeFreeAccount
-		}
-		return result, nil
-
-	default:
-		return statusResult{}, cenclierrors.NewCencliError(fmt.Errorf("unknown credential kind: %s", kind))
+	info := sel.Info
+	r := statusResult{
+		Authenticated:    true,
+		Source:           info.Source.String(),
+		Profile:          info.Profile,
+		Kind:             string(info.Kind),
+		OrganizationID:   info.OrgID,
+		OrganizationName: info.OrgName,
 	}
+	switch info.Kind {
+	case credential.KindPersonalAccessToken:
+		r.Scope = scopePerCommand
+	case credential.KindBrowser:
+		r.Account = info.Account
+		r.Scope = scopeOrganization
+		if info.OrgID == "" {
+			r.Scope = scopeFreeAccount
+		}
+		if sess, perr := oauth.ParseSession(sel.Profile.Credential); perr == nil && sess.AccessToken != "" && !sess.ExpiresAt.IsZero() {
+			r.ExpiresAt = &sess.ExpiresAt
+		}
+	case credential.KindServiceAccount:
+		r.ClientID = info.Account
+		r.Scope = scopeOrganization
+		if sel.Profile != nil {
+			if sa, perr := credential.ParseServiceAccount(sel.Profile.Credential); perr == nil && sa.AccessToken != "" && !sa.ExpiresAt.IsZero() {
+				r.ExpiresAt = &sa.ExpiresAt
+			}
+		}
+		if r.OrganizationID == "" {
+			cli, cerr := c.APIClient()
+			if cerr != nil {
+				return statusResult{}, cerr
+			}
+			orgID, berr := cli.BoundOrgID(ctx)
+			if berr != nil {
+				return statusResult{}, cenclierrors.NewCencliError(berr)
+			}
+			r.OrganizationID = orgID
+		}
+	}
+	return r, nil
 }
 
 func (c *statusCommand) RenderShort() cenclierrors.CencliError {
 	r := c.result
-
 	if !r.Authenticated {
-		formatter.Printf(formatter.Stdout, "No credentials configured.\nRun `censys auth login` to log in with your browser, or `censys config auth add` to add a personal access token.\n")
+		formatter.Printf(formatter.Stdout, "No credential is configured.\nRun `censys auth login` to log in with your browser, or `censys auth login --with-token` to add a personal access token.\n")
 		return nil
 	}
 
-	switch r.Method {
-	case methodPAT:
-		formatter.Printf(formatter.Stdout, "Authenticated with a personal access token [%s]\n", r.Token)
-		formatter.Printf(formatter.Stdout, "Manage tokens with `censys config auth`.\n")
-		return nil
-	case methodOAuth:
-		// rendered below
+	switch r.Source {
+	case credential.SourceEnv.String():
+		formatter.Printf(formatter.Stdout, "Using a %s from environment variables.\n", kindLabel(credential.Kind(r.Kind)))
+	case credential.SourceFlag.String():
+		formatter.Printf(formatter.Stdout, "Using the profile [%s] from --profile: a %s.\n", r.Profile, kindLabel(credential.Kind(r.Kind)))
+	case credential.SourceProfileEnv.String():
+		formatter.Printf(formatter.Stdout, "Using the profile [%s] from %s: a %s.\n", r.Profile, credential.EnvProfile, kindLabel(credential.Kind(r.Kind)))
 	default:
-		formatter.Printf(formatter.Stdout, "Authenticated with %s\n", r.Method)
-		return nil
+		formatter.Printf(formatter.Stdout, "Using the active profile [%s]: a %s.\n", r.Profile, kindLabel(credential.Kind(r.Kind)))
 	}
-
 	if r.Account != "" {
-		formatter.Printf(formatter.Stdout, "Logged in as [%s]\n", r.Account)
-	} else {
-		formatter.Printf(formatter.Stdout, "Logged in via `censys auth login`\n")
+		formatter.Printf(formatter.Stdout, "Account: %s\n", r.Account)
 	}
-	if r.Scope == scopeOrganization {
-		label := r.OrganizationName
-		if label == "" {
-			label = r.OrganizationID
+	if r.ClientID != "" {
+		formatter.Printf(formatter.Stdout, "Client ID: %s\n", r.ClientID)
+	}
+	switch r.Scope {
+	case scopeOrganization:
+		formatter.Printf(formatter.Stdout, "Organization: %s (fixed for this credential)\n", orgLabel(r.OrganizationID, r.OrganizationName))
+	case scopeFreeAccount:
+		formatter.Printf(formatter.Stdout, "Organization: none, this login is bound to your free account\n")
+	case scopePerCommand:
+		if r.OrganizationID != "" {
+			formatter.Printf(formatter.Stdout, "Default organization: %s (--org-id or --no-org changes it for one command)\n", orgLabel(r.OrganizationID, r.OrganizationName))
+		} else {
+			formatter.Printf(formatter.Stdout, "Default organization: none, so commands use your free account unless you pass --org-id\n")
 		}
-		formatter.Printf(formatter.Stdout, "Scoped to organization [%s].\n", label)
-	} else {
-		formatter.Printf(formatter.Stdout, "Scoped to your free account.\n")
+	}
+	if r.ExpiresAt != nil {
+		formatter.Printf(formatter.Stdout, "Access token expires: %s\n", r.ExpiresAt.Local().Format(time.RFC1123))
 	}
 	return nil
+}
+
+// kindLabel returns a credential kind's name in sentences.
+func kindLabel(kind credential.Kind) string {
+	switch kind {
+	case credential.KindPersonalAccessToken:
+		return "personal access token"
+	case credential.KindBrowser:
+		return "browser login"
+	case credential.KindServiceAccount:
+		return "Service Account"
+	default:
+		return string(kind)
+	}
 }

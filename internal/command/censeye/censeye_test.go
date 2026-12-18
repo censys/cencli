@@ -868,7 +868,5 @@ func strPtr(s string) *string { return &s }
 // what ResolveOrgID consults for a personal-access-token credential.
 func newOrgLookupStore(ctrl *gomock.Controller) store.Store {
 	ms := storemocks.NewMockStore(ctrl)
-	ms.EXPECT().GetLastUsedGlobalByName(gomock.Any(), gomock.Any()).
-		Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
 	return ms
 }

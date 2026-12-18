@@ -1,5 +1,5 @@
-// Package auth implements the `censys auth` command group: browser-based
-// OAuth2 login (like `gcloud auth login`), logout, and credential status.
+// Package auth implements the `censys auth` command group, which saves
+// credentials as named profiles and chooses the active one.
 package auth
 
 import (
@@ -33,16 +33,25 @@ func NewAuthCommand(cmdContext *command.Context) *Command {
 }
 
 func (c *Command) Use() string   { return "auth" }
-func (c *Command) Short() string { return "Log in and manage your Censys credentials" }
+func (c *Command) Short() string { return "Log in and manage saved profiles" }
 func (c *Command) Long() string {
-	return "Authenticate with the Censys Platform using your browser, view credential status, and log out."
+	return `Log in to the Censys Platform and manage saved profiles. A profile holds one
+credential: a browser login, a personal access token or a Service Account.
+
+Commands use the active profile. --profile chooses another saved profile for one
+command. In CI, set CENSYS_API_TOKEN, or CENSYS_CLIENT_ID and
+CENSYS_CLIENT_SECRET, to authenticate without saving anything.`
 }
 
 func (c *Command) Init() error {
 	return c.AddSubCommands(
 		newLoginCommand(c.Context),
-		newLogoutCommand(c.Context),
 		newStatusCommand(c.Context),
+		newListCommand(c.Context),
+		newSwitchCommand(c.Context),
+		newSetOrgCommand(c.Context),
+		newLogoutCommand(c.Context),
+		newTokenCommand(c.Context),
 	)
 }
 

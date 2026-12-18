@@ -87,7 +87,7 @@ func (c *RescanCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *RescanCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), false)
 	c.flags.wait = flags.NewBoolFlag(c.Flags(), "wait", "w", false, "poll until the scan completes")
 	c.flags.timeout = flags.NewHumanDurationFlag(c.Flags(), false, "timeout", "",
 		mo.Some(defaultWaitTimeout), "how long to wait before giving up (requires --wait) - use 0 for no limit")

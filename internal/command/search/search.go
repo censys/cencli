@@ -111,7 +111,7 @@ func (c *Command) Examples() []string {
 
 // Init sets up command flags and config-backed defaults.
 func (c *Command) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.collectionID = flags.NewUUIDFlag(
 		c.Flags(),
 		false,
@@ -358,7 +358,7 @@ func (c *Command) parseOrgIDFlag(ctx context.Context) cenclierrors.CencliError {
 	// Route through the credential-aware resolver: --org-id applies only to
 	// personal access tokens, so this rejects it when the credential defines the
 	// organization itself, and otherwise supplies the credential's organization.
-	c.orgID, err = c.ResolveOrgID(ctx, flagOrgID)
+	c.orgID, err = c.ResolveOrgID(flagOrgID)
 	if err != nil {
 		return err
 	}

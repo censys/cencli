@@ -45,6 +45,21 @@ func (m *MockClient) EXPECT() *MockClientMockRecorder {
 	return m.recorder
 }
 
+// AccessToken mocks base method.
+func (m *MockClient) AccessToken(ctx context.Context) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AccessToken", ctx)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AccessToken indicates an expected call of AccessToken.
+func (mr *MockClientMockRecorder) AccessToken(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AccessToken", reflect.TypeOf((*MockClient)(nil).AccessToken), ctx)
+}
+
 // Aggregate mocks base method.
 func (m *MockClient) Aggregate(ctx context.Context, orgID mo.Option[string], query, field string, numBuckets int64, countByLevel mo.Option[string], filterByQuery mo.Option[bool]) (censys.Result[components.SearchAggregateResponse], censys.ClientError) {
 	m.ctrl.T.Helper()
@@ -73,6 +88,21 @@ func (m *MockClient) AggregateCollection(ctx context.Context, collectionID strin
 func (mr *MockClientMockRecorder) AggregateCollection(ctx, collectionID, orgID, query, field, numBuckets, countByLevel, filterByQuery any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AggregateCollection", reflect.TypeOf((*MockClient)(nil).AggregateCollection), ctx, collectionID, orgID, query, field, numBuckets, countByLevel, filterByQuery)
+}
+
+// BoundOrgID mocks base method.
+func (m *MockClient) BoundOrgID(ctx context.Context) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "BoundOrgID", ctx)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// BoundOrgID indicates an expected call of BoundOrgID.
+func (mr *MockClientMockRecorder) BoundOrgID(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BoundOrgID", reflect.TypeOf((*MockClient)(nil).BoundOrgID), ctx)
 }
 
 // BulkCreateTagAssignments mocks base method.
@@ -387,20 +417,6 @@ func (m *MockClient) GetWebProperties(ctx context.Context, orgID mo.Option[strin
 func (mr *MockClientMockRecorder) GetWebProperties(ctx, orgID, webPropertyIDs, atTime any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWebProperties", reflect.TypeOf((*MockClient)(nil).GetWebProperties), ctx, orgID, webPropertyIDs, atTime)
-}
-
-// HasOrgID mocks base method.
-func (m *MockClient) HasOrgID() bool {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "HasOrgID")
-	ret0, _ := ret[0].(bool)
-	return ret0
-}
-
-// HasOrgID indicates an expected call of HasOrgID.
-func (mr *MockClientMockRecorder) HasOrgID() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasOrgID", reflect.TypeOf((*MockClient)(nil).HasOrgID))
 }
 
 // HostTimeline mocks base method.

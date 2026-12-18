@@ -123,8 +123,8 @@ func wpLabels(labels []components.Label) string {
 }
 
 // wpComponents renders software or hardware components
-func wpComponents(name string, components []components.Attribute) string {
-	rendered := renderComponentList(components)
+func wpComponents[T any, P attributePtr[T]](name string, attrs []T) string {
+	rendered := renderComponentList[T, P](attrs)
 	if rendered == "" {
 		return ""
 	}
@@ -199,13 +199,27 @@ func wpEndpoints(endpoints []components.EndpointScanState) string {
 	return b.String()
 }
 
+// attribute is the vendor, product and version shared by
+// components.Attribute and components.SoftwareAttribute.
+type attribute interface {
+	GetVendor() *string
+	GetProduct() *string
+	GetVersion() *string
+}
+
+// attributePtr lets the renderers take a slice of either attribute type.
+type attributePtr[T any] interface {
+	*T
+	attribute
+}
+
 // renderComponentList renders a list of software/hardware attributes
 // Mimics the legacy render_components helper logic.
-func renderComponentList(attrs []components.Attribute) string {
+func renderComponentList[T any, P attributePtr[T]](attrs []T) string {
 	parts := make([]string, 0, len(attrs))
 
-	for _, attr := range attrs {
-		formatted := formatAttribute(attr)
+	for i := range attrs {
+		formatted := formatAttribute(P(&attrs[i]))
 		if formatted != "" {
 			parts = append(parts, formatted)
 		}
@@ -216,10 +230,10 @@ func renderComponentList(attrs []components.Attribute) string {
 
 // formatAttribute formats a single attribute (vendor, product, version).
 // Mimics the legacy render_components helper logic.
-func formatAttribute(attr components.Attribute) string {
-	vendor := Val(attr.Vendor, "")
-	product := Val(attr.Product, "")
-	version := Val(attr.Version, "")
+func formatAttribute(attr attribute) string {
+	vendor := Val(attr.GetVendor(), "")
+	product := Val(attr.GetProduct(), "")
+	version := Val(attr.GetVersion(), "")
 
 	// Skip if no vendor or product
 	if vendor == "" && product == "" {

@@ -64,6 +64,8 @@ func (c *Command) Init() error {
 	if err := config.BindGlobalFlags(c.PersistentFlags(), c.Config()); err != nil {
 		return fmt.Errorf("failed to bind global flags: %w", err)
 	}
+	// Not bound to viper: the profile comes from this flag or CENSYS_PROFILE only.
+	c.PersistentFlags().String(command.ProfileFlagName, "", "use the named saved profile for this command")
 
 	return c.AddSubCommands(
 		view.NewViewCommand(c.Context),

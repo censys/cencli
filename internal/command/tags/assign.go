@@ -138,7 +138,7 @@ func (c *AssignCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *AssignCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.inputFile = flags.NewFileFlag(c.Flags(), false, "input-file", "i", "file to read the assets from (or - for STDIN). Overrides positional asset arguments.")
 	c.flags.query = flags.NewStringFlag(c.Flags(), false, "query", "", "",
 		"CenQL query selecting the assets to tag. Starts a bulk job instead of assigning explicit assets.")
@@ -163,7 +163,7 @@ func (c *AssignCommand) Init() error {
 
 func (c *AssignCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}
