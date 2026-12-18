@@ -13,8 +13,6 @@ type CencliLink string
 const (
 	CencliRepo                      CencliLink = "https://github.com/censys/cencli"
 	CencliDocs                      CencliLink = "https://docs.censys.com/docs/platform-cli"
-	CensysPATInstructions           CencliLink = "https://docs.censys.com/reference/get-started#step-2-create-a-personal-access-token"
-	CensysOrgIDInstructions         CencliLink = "https://docs.censys.com/reference/get-started#step-3-find-and-use-your-organization-id-optional"
 	CensysHostLookupTemplate        CencliLink = "https://platform.censys.io/hosts/{host_id}"
 	CensysCertificateLookupTemplate CencliLink = "https://platform.censys.io/certificates/{certificate_id}"
 	CensysWebPropertyLookupTemplate CencliLink = "https://platform.censys.io/web/{hostname:port}"
@@ -64,40 +62,6 @@ func DocumentationCLI(w io.Writer) string {
 	} else {
 		sb.WriteString("For more information, please refer to the documentation: ")
 		sb.WriteString(CencliDocs.String())
-	}
-	return sb.String()
-}
-
-// DocumentationPAT returns the copy for the documentation for obtaining a personal access token.
-// Takes a writer to determine if the output is a TTY for link rendering.
-func DocumentationPAT(w io.Writer) string {
-	sb := strings.Builder{}
-	if term.IsTTY(w) {
-		sb.WriteString("Click ")
-		sb.WriteString(CensysPATInstructions.Render("here"))
-		sb.WriteString(" to learn how to obtain a personal access token")
-		sb.WriteRune('\n')
-		sb.WriteString(fmt.Sprintf("(or go to %s)", CensysPATInstructions.Render("")))
-	} else {
-		sb.WriteString("Click here to learn how to obtain a personal access token: ")
-		sb.WriteString(CensysPATInstructions.String())
-	}
-	return sb.String()
-}
-
-// DocumentationOrgID returns the copy for the documentation for obtaining an organization ID.
-// Takes a writer to determine if the output is a TTY for link rendering.
-func DocumentationOrgID(w io.Writer) string {
-	sb := strings.Builder{}
-	if term.IsTTY(w) {
-		sb.WriteString("Click ")
-		sb.WriteString(CensysOrgIDInstructions.Render("here"))
-		sb.WriteString(" to learn where to find your organization ID")
-		sb.WriteRune('\n')
-		sb.WriteString(fmt.Sprintf("(or go to %s)", CensysOrgIDInstructions.Render("")))
-	} else {
-		sb.WriteString("Click here to learn how to obtain an organization ID: ")
-		sb.WriteString(CensysOrgIDInstructions.String())
 	}
 	return sb.String()
 }

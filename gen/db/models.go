@@ -4,20 +4,22 @@
 
 package db
 
-type Auth struct {
-	ID          int64
-	Name        string
-	Description string
-	Value       string
-	CreatedAt   string
-	LastUsedAt  string
+import (
+	"database/sql"
+)
+
+type ActiveProfile struct {
+	ID        int64
+	ProfileID sql.NullInt64
 }
 
-type Global struct {
-	ID          int64
-	Name        string
-	Description string
-	Value       string
-	CreatedAt   string
-	LastUsedAt  string
+type Profile struct {
+	ID         int64
+	Name       string
+	Kind       string
+	Credential string
+	OrgID      sql.NullString
+	OrgName    sql.NullString
+	CreatedAt  string
+	UpdatedAt  string
 }

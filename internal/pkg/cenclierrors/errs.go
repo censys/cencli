@@ -213,7 +213,7 @@ func IsInterrupted(err error) bool {
 type noOrgIDError struct{}
 
 func (e *noOrgIDError) Error() string {
-	return "no organization ID available. Pass --org-id, or run 'censys config org-id add' to store a default"
+	return "no organization ID available. Pass --org-id, or run 'censys auth set-org <id>' to store a default for this profile"
 }
 
 func (e *noOrgIDError) Title() string {
@@ -236,8 +236,8 @@ type organizationRequiredError struct {
 func (e *organizationRequiredError) Error() string {
 	return e.cmdPath + " uses an organization API, which only organization-scoped credentials can access. " +
 		"Your current log in is scoped to " + e.scope + ". " +
-		"To access an organization, authenticate to it. " +
-		"(run 'censys auth logout' then 'censys auth login' and scope access to that organization)."
+		"To access an organization, log in to it " +
+		"(run 'censys auth login --profile <name>' and choose that organization)."
 }
 
 func (e *organizationRequiredError) Title() string { return "Organization Required" }
@@ -263,11 +263,11 @@ func (e *freeAccountRequiredError) Error() string {
 		"Your current log in is scoped to " + e.scope + ". "
 	if e.alternative != "" {
 		// e.g. "To view your organization's credits run 'censys org credits'"
-		msg += e.alternative + " or to read your free user account, authenticate to that."
+		msg += e.alternative + " To read your free user account, log in to it"
 	} else {
-		msg += "To read your free user account, authenticate to that."
+		msg += "To read your free user account, log in to it"
 	}
-	return msg + " (run 'censys auth logout' then 'censys auth login' and scope access to your free account)."
+	return msg + " (run 'censys auth login --profile <name>' and do not choose an organization), or use a personal access token profile."
 }
 
 func (e *freeAccountRequiredError) Title() string { return "Free User Account Required" }
@@ -285,11 +285,10 @@ func NewFreeAccountRequiredError(cmdPath, scope, alternative string) CencliError
 type orgIDNotApplicableError struct{ scope string }
 
 func (e *orgIDNotApplicableError) Error() string {
-	return "--org-id only applies to personal access tokens, the one credential that is not " +
+	return "--org-id and --no-org only apply to personal access tokens, the one credential that is not " +
 		"organization-scoped. Your current log in is scoped to " + e.scope + ", so the organization " +
-		"cannot be chosen per request. To target a different organization, authenticate to it " +
-		"(run 'censys auth logout' then 'censys auth login' and scope access to that organization), " +
-		"or switch to a personal access token with 'censys config auth activate <id>'."
+		"cannot be chosen per request. To act on another organization, log in to it with " +
+		"'censys auth login --profile <name>', or use a personal access token profile with --profile."
 }
 
 func (e *orgIDNotApplicableError) Title() string {
@@ -307,4 +306,18 @@ func (e *orgIDNotApplicableError) ShouldPrintUsage() bool {
 // [Censys]".
 func NewOrgIDNotApplicableError(scope string) CencliError {
 	return &orgIDNotApplicableError{scope: scope}
+}
+
+type commandMovedError struct{ detail string }
+
+func (e *commandMovedError) Error() string { return e.detail }
+
+func (e *commandMovedError) Title() string { return "Command Moved" }
+
+func (e *commandMovedError) ShouldPrintUsage() bool { return false }
+
+// NewCommandMovedError is returned by a removed command. detail names the
+// commands that replace it.
+func NewCommandMovedError(detail string) CencliError {
+	return &commandMovedError{detail: detail}
 }

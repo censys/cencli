@@ -19,8 +19,8 @@ $ censys scan get <scan-id> --wait                   # poll an existing scan unt
 
 Every `scan` subcommand accepts **`--org-id`, `-o`** (type `string`, UUID format), and every one **requires** an organization. Unlike lookups, scans have no free-account fallback.
 
-- **Personal access token** — the stored organization ID by default, or `--org-id` per subcommand. To store a default, run `censys config org-id add` (see the [config command docs](./CONFIG.md)). With neither, the command fails before sending anything (exit 2).
-- **OAuth login (`censys auth login`)** — the organization is fixed by what that login was authorized for, and `--org-id` fails with an error. A login authorized for your free account cannot scan (exit 1). See [Organization context](AUTH.md#organization-context).
+- **Personal access token**: the profile's default organization, which `censys auth set-org` sets, or `--org-id` per subcommand. With neither, the command fails before sending anything (exit 2).
+- **Browser login or Service Account**: the organization is fixed by the credential, and `--org-id` fails with an error. A browser login bound to your free account cannot scan (exit 1). See [Choosing the organization](AUTH.md#choosing-the-organization).
 
 To see global flags and how they affect these commands, see the [global configuration docs](../GLOBAL_CONFIGURATION.md).
 
@@ -120,7 +120,7 @@ Templates (`-O template`) are not supported for `scan`.
 | ---- | ------- |
 | 0    | Success. Without `--wait`, any successful read — including a rejected scan |
 | 1    | API error, missing credentials, a free-account login, web property rescans not enabled for your organization, an uncertain rescan failure, or a waited-on scan that completed without results |
-| 2    | Usage error before anything is sent — a host or certificate given to `scan rescan`, a scan ID that is not a UUID, `--timeout` without `--wait`, a negative `--timeout`, `--org-id` with an OAuth login, or no organization configured |
+| 2    | Usage error before anything is sent — a host or certificate given to `scan rescan`, a scan ID that is not a UUID, `--timeout` without `--wait`, a negative `--timeout`, `--org-id` with a browser login or Service Account, or no organization configured |
 | 124  | `--wait` gave up after `--timeout` (the last state seen is still printed if a poll had succeeded, and `scan rescan` always prints the accepted request) |
 | 130  | Interrupted. During a wait, the output is the same as for 124. If the rescan request itself is interrupted, nothing is printed and you are told the credits may have been charged |
 

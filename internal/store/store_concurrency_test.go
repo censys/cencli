@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,11 +19,16 @@ const (
 )
 
 // TestNewConcurrentProcesses verifies that independent CLI processes can open
-// and initialize the same database concurrently.
+// and initialize the same database concurrently, and that the upgrade
+// migration from a v1.2 database runs exactly once.
 func TestNewConcurrentProcesses(t *testing.T) {
 	const processes = 20
 
 	dataDir := t.TempDir()
+	seedLegacyDB(t, dataDir,
+		token("ci", "pat-ci", "2026-01-01T00:00:00Z"),
+		session(`{"access_token":"at"}`, "2026-01-02T00:00:00Z"),
+	)
 	gatePath := filepath.Join(t.TempDir(), "start")
 
 	type worker struct {
@@ -71,6 +77,18 @@ func TestNewConcurrentProcesses(t *testing.T) {
 		if err := workers[i].cmd.Wait(); err != nil {
 			t.Errorf("worker %d failed: %v\n%s", i, err, workers[i].output.String())
 		}
+	}
+
+	s, err := New(dataDir)
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	profiles, err := s.ListProfiles(context.Background())
+	if err != nil {
+		t.Fatalf("ListProfiles() failed: %v", err)
+	}
+	if len(profiles) != 2 {
+		t.Fatalf("got %d profiles after concurrent upgrades, want 2", len(profiles))
 	}
 }
 

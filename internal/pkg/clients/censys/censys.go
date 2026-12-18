@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"runtime"
-	"sync"
 	"time"
 
 	censys "github.com/censys/censys-sdk-go"
@@ -29,21 +29,44 @@ type Client interface {
 	ThreatHuntingClient
 	AccountManagementClient
 	TagsClient
-	HasOrgID() bool
 	// CredentialInfo describes the credential authenticating requests.
 	CredentialInfo() credential.Info
+	// AccessToken returns the bearer token the client sends, refreshing or
+	// requesting it first if needed.
+	AccessToken(ctx context.Context) (string, error)
+	// BoundOrgID returns the organization a browser login or Service Account is
+	// bound to. For a Service Account from the environment, it asks the
+	// authorization server's userinfo endpoint once.
+	BoundOrgID(ctx context.Context) (string, error)
 }
 
 type censysSDK struct {
 	client        *censys.SDK
 	retryStrategy config.RetryStrategy
-	hasOrgID      bool
 	cred          credential.Info
+	tokens        tokenSource
+	oauth         *oauth.Client
 	logger        *slog.Logger
 }
 
-func (c *censysSDK) HasOrgID() bool {
-	return c.hasOrgID
+func (c *censysSDK) AccessToken(ctx context.Context) (string, error) {
+	return c.tokens.Token(ctx)
+}
+
+func (c *censysSDK) BoundOrgID(ctx context.Context) (string, error) {
+	if c.cred.OrgID != "" || c.cred.Kind != credential.KindServiceAccount {
+		return c.cred.OrgID, nil
+	}
+	token, err := c.tokens.Token(ctx)
+	if err != nil {
+		return "", err
+	}
+	orgID, err := c.oauth.UserInfoOrgID(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	c.cred.OrgID = orgID
+	return orgID, nil
 }
 
 // CredentialInfo describes the credential authenticating requests (kind and, for
@@ -63,10 +86,11 @@ type censysSDKImpl struct {
 
 var _ Client = &censysSDKImpl{}
 
+// NewCensysSDK builds the API client for the chosen credential.
 func NewCensysSDK(
-	ctx context.Context,
 	ds store.Store,
 	cfg *config.Config,
+	sel credential.Selection,
 ) (Client, error) {
 	// Create logger for HTTP and retry debugging (only logs when debug=true)
 	var logger *slog.Logger
@@ -75,57 +99,28 @@ func NewCensysSDK(
 	}
 
 	httpClient := clienthttp.New(cfg.Timeouts.HTTP, buildUserAgent(), logger)
-	sdkOpts := []censys.SDKOption{
-		censys.WithClient(httpClient),
-	}
+	oauthClient := oauth.NewClient(oauth.Config{}, &httpClient.Client)
 
-	rec, kind, err := credential.Active(ctx, ds)
+	tokens, err := newTokenSource(ds, oauthClient, sel)
 	if err != nil {
 		return nil, err
 	}
 
-	// Attach credentials. Each kind is handled explicitly so a kind added later
-	// fails loudly here instead of being sent as a raw bearer token.
-	cred := credential.Info{Kind: kind}
-	switch kind {
-	case credential.KindOAuth:
-		oauthClient := oauth.NewClient(oauth.Config{}, &httpClient.Client)
-		sdkOpts = append(sdkOpts, censys.WithSecuritySource(oauthSecuritySource(ds, oauthClient)))
-		// Read the account and org the session is locked to (empty org = free account).
-		if sess, perr := oauth.ParseSession(rec.Value); perr == nil {
-			cred.Account = sess.Account()
-			cred.OrgID = sess.OrgID
-			cred.OrgName = sess.OrgName
-		}
-	case credential.KindPersonalAccessToken:
-		sdkOpts = append(sdkOpts, censys.WithSecurity(rec.Value))
-	default:
-		return nil, fmt.Errorf("unsupported credential kind: %s", kind)
-	}
-
-	// Resolve the organization applied to every request. Only credentials that
-	// are not organization-scoped fall back to the stored org-id global; the rest
-	// use the organization their credential is bound to.
-	hasOrgID := false
-	if cred.AllowsManualOrg() {
-		storedOrgID, orgErr := ds.GetLastUsedGlobalByName(ctx, config.OrgIDGlobalName)
-		switch {
-		case orgErr == nil:
-			hasOrgID = true
-			sdkOpts = append(sdkOpts, censys.WithOrganizationID(storedOrgID.Value))
-		case !errors.Is(orgErr, store.ErrGlobalNotFound):
-			return nil, fmt.Errorf("failed to get last used orgID: %w", orgErr)
-		}
-	} else if cred.OrgID != "" {
-		hasOrgID = true
-		sdkOpts = append(sdkOpts, censys.WithOrganizationID(cred.OrgID))
-	}
-
 	censysSDK := &censysSDK{
-		client:        censys.New(sdkOpts...),
+		client: censys.New(
+			censys.WithClient(httpClient),
+			censys.WithSecuritySource(func(ctx context.Context) (components.Security, error) {
+				token, err := tokens.Token(ctx)
+				if err != nil {
+					return components.Security{}, err
+				}
+				return components.Security{PersonalAccessToken: censys.Pointer(token)}, nil
+			}),
+		),
 		retryStrategy: cfg.RetryStrategy,
-		hasOrgID:      hasOrgID,
-		cred:          cred,
+		cred:          sel.Info,
+		tokens:        tokens,
+		oauth:         oauthClient,
 		logger:        logger,
 	}
 
@@ -139,92 +134,40 @@ func NewCensysSDK(
 	}, nil
 }
 
-// sessionRefresher exchanges a refresh token for a new session. It is a seam
-// over oauth.Client.Refresh so the security source can be tested without the
-// hardcoded authorization server.
-type sessionRefresher func(ctx context.Context, refreshToken string) (*oauth.Session, error)
+// newTokenSource returns the token source for a credential. Each kind is
+// handled explicitly so a kind added later fails here instead of being sent as
+// a raw bearer token.
+func newTokenSource(ds store.Store, oauthClient *oauth.Client, sel credential.Selection) (tokenSource, error) {
+	switch {
+	case sel.Profile == nil && sel.Info.Kind == credential.KindPersonalAccessToken:
+		return staticToken(sel.Token), nil
+	case sel.Profile == nil && sel.Info.Kind == credential.KindServiceAccount:
+		return &serviceAccountTokens{
+			grant: oauthClient.ServiceAccountToken,
+			sa:    credential.ServiceAccount{ClientID: sel.ClientID, ClientSecret: sel.ClientSecret},
+		}, nil
+	case sel.Profile == nil:
+		return nil, fmt.Errorf("unsupported credential kind: %s", sel.Info.Kind)
+	}
 
-// oauthSecuritySource returns a per-request token source for the SDK. It
-// loads the stored OAuth session, refreshing (and persisting) it when the
-// access token is expired. The access token is sent as a bearer token, same
-// as a personal access token.
-func oauthSecuritySource(ds store.Store, oauthClient *oauth.Client) func(context.Context) (components.Security, error) {
-	return newOAuthSecuritySource(ds, oauthClient.Refresh)
-}
-
-func newOAuthSecuritySource(ds store.Store, refresh sessionRefresher) func(context.Context) (components.Security, error) {
-	var mu sync.Mutex
-	return func(ctx context.Context) (components.Security, error) {
-		// The mutex serializes refreshes within this process; the re-read and
-		// fallback below handle a concurrent cencli process racing on the same
-		// grant (the authorization server rotates refresh tokens, so only one
-		// refresh of a given token can win).
-		mu.Lock()
-		defer mu.Unlock()
-
-		rec, sess, err := loadOAuthSession(ctx, ds)
+	p := sel.Profile
+	switch sel.Info.Kind {
+	case credential.KindPersonalAccessToken:
+		token, err := credential.ParsePersonalAccessToken(p.Credential)
 		if err != nil {
-			return components.Security{}, err
+			return nil, err
 		}
-		if !sess.Expired(time.Now()) {
-			return components.Security{PersonalAccessToken: sess.AccessToken}, nil
-		}
-		if sess.RefreshToken == "" {
-			return components.Security{}, errors.New("your session has expired; run `censys auth login` to log in again")
-		}
-
-		newSess, err := refresh(ctx, sess.RefreshToken)
+		return staticToken(token), nil
+	case credential.KindBrowser:
+		return &browserTokens{ds: ds, profileID: p.ID, name: p.Name, refresh: oauthClient.Refresh}, nil
+	case credential.KindServiceAccount:
+		sa, err := credential.ParseServiceAccount(p.Credential)
 		if err != nil {
-			// A concurrent invocation may have refreshed and rotated the token
-			// out from under us. Re-read the stored session; if it is now valid,
-			// use it rather than forcing the user to log in again.
-			if _, fresh, rerr := loadOAuthSession(ctx, ds); rerr == nil && !fresh.Expired(time.Now()) {
-				return components.Security{PersonalAccessToken: fresh.AccessToken}, nil
-			}
-			return components.Security{}, fmt.Errorf("failed to refresh your session (run `censys auth login` to log in again): %w", err)
+			return nil, err
 		}
-		carryOverSessionClaims(newSess, sess)
-
-		value, err := newSess.Marshal()
-		if err != nil {
-			return components.Security{}, err
-		}
-		// Update the row in place (atomic) rather than add-then-delete.
-		if _, err := ds.UpdateValueForAuth(ctx, rec.ID, rec.Description, value); err != nil {
-			return components.Security{}, fmt.Errorf("failed to persist refreshed oauth session: %w", err)
-		}
-
-		return components.Security{PersonalAccessToken: newSess.AccessToken}, nil
-	}
-}
-
-// loadOAuthSession reads and parses the active OAuth session from the store.
-func loadOAuthSession(ctx context.Context, ds store.Store) (*store.ValueForAuth, *oauth.Session, error) {
-	rec, err := ds.GetLastUsedAuthByName(ctx, config.OAuthSessionName)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load oauth session (run `censys auth login`): %w", err)
-	}
-	sess, err := oauth.ParseSession(rec.Value)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w (run `censys auth login`)", err)
-	}
-	return rec, sess, nil
-}
-
-// carryOverSessionClaims copies identity/binding fields a refresh response may
-// omit from the previous session, since they are stable for the grant's life.
-func carryOverSessionClaims(newSess, prev *oauth.Session) {
-	if newSess.Email == "" {
-		newSess.Email = prev.Email
-	}
-	if newSess.Subject == "" {
-		newSess.Subject = prev.Subject
-	}
-	if newSess.OrgID == "" {
-		newSess.OrgID = prev.OrgID
-	}
-	if newSess.OrgName == "" {
-		newSess.OrgName = prev.OrgName
+		return &serviceAccountTokens{ds: ds, profileID: p.ID, grant: oauthClient.ServiceAccountToken, sa: sa, stored: p.Credential}, nil
+	default:
+		return nil, fmt.Errorf("unsupported credential kind: %s", sel.Info.Kind)
 	}
 }
 
@@ -259,6 +202,7 @@ func (c *censysSDK) executeWithRetry(ctx context.Context, operationFn func() Cli
 		}
 
 		lastErr = err
+		c.dropRejectedToken(ctx, err)
 		if attempt == maxAttempts || !shouldRetryCensysError(err) {
 			return err, attempt
 		}
@@ -283,6 +227,34 @@ func (c *censysSDK) executeWithRetry(ctx context.Context, operationFn func() Cli
 	}
 
 	return lastErr, maxAttempts
+}
+
+// clientError converts an SDK error from a call made without executeWithRetry,
+// and drops the token if the API rejected it.
+func (c *censysSDK) clientError(ctx context.Context, err error) ClientError {
+	cerr := NewClientError(err)
+	c.dropRejectedToken(ctx, cerr)
+	return cerr
+}
+
+// dropRejectedToken clears the saved token after a 401, so the next command
+// gets a new one.
+func (c *censysSDK) dropRejectedToken(ctx context.Context, err ClientError) {
+	if c.tokens != nil && isUnauthorized(err) {
+		c.tokens.Invalidate(ctx)
+	}
+}
+
+// isUnauthorized reports whether the API rejected the credential. The SDK
+// returns an AuthenticationError for a JSON 401, and other error types for a
+// 401 with an unexpected body.
+func isUnauthorized(err ClientError) bool {
+	var unauthorized *censysClientUnauthorizedError
+	if errors.As(err, &unauthorized) {
+		return true
+	}
+	code, ok := err.StatusCode().Get()
+	return ok && code == http.StatusUnauthorized
 }
 
 func shouldRetryCensysError(err ClientError) bool {

@@ -98,14 +98,14 @@ func (c *DeleteCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *DeleteCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.yes = flags.NewBoolFlag(c.Flags(), "yes", "y", false, "skip the confirmation prompt")
 	return nil
 }
 
 func (c *DeleteCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

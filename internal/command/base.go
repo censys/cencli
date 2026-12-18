@@ -96,6 +96,15 @@ func (b *BaseCommand) RenderTemplate() cenclierrors.CencliError {
 
 func (b *BaseCommand) init(cmd Command) {
 	b.rootCmd.PersistentPreRunE = func(cobraCmd *cobra.Command, args []string) error {
+		// Building the API client later should stop when the command is interrupted.
+		b.Context.cmdCtx = cobraCmd.Context()
+		if f := cobraCmd.Flags().Lookup(ProfileFlagName); f != nil {
+			if f.Changed && f.Value.String() == "" {
+				return cenclierrors.NewUsageError(fmt.Errorf("--%s needs a profile name", ProfileFlagName))
+			}
+			b.Context.profileFlag = f.Value.String()
+		}
+
 		// unmarshal the config so it is available to the command
 		if err := b.Config().Unmarshal(); err != nil {
 			return err

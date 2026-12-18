@@ -3,8 +3,7 @@ sql:
   - engine: "sqlite"
     schema: "sql/schema.sql"
     queries:
-      - "sql/globals.sql"
-      - "sql/auths.sql"
+      - "sql/profiles.sql"
     gen:
       go:
         package: "db"

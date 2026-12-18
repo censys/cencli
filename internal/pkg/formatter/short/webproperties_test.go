@@ -34,7 +34,7 @@ func TestWebProperties(t *testing.T) {
 						{Value: strPtr("production")},
 						{Value: strPtr("external")},
 					},
-					Software: []components.Attribute{
+					Software: []components.SoftwareAttribute{
 						{
 							Vendor:  strPtr("nginx"),
 							Product: strPtr("nginx_webserver"),

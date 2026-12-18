@@ -107,7 +107,7 @@ func (c *AssignmentsCommand) SupportsStreaming() bool {
 }
 
 func (c *AssignmentsCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	// A slice, though only one asset is accepted: repeating the flag then lands
 	// in the same slice as a comma-separated list, so both spellings of "more
 	// than one asset" hit the one rejection below instead of silently winning.
@@ -144,7 +144,7 @@ func (c *AssignmentsCommand) Init() error {
 
 func (c *AssignmentsCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

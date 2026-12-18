@@ -171,8 +171,12 @@ func TestParseSessionInvalid(t *testing.T) {
 	_, err := ParseSession("not-json")
 	assert.Error(t, err)
 
-	_, err = ParseSession(`{"refresh_token":"only"}`)
+	_, err = ParseSession(`{"scope":"censys.api"}`)
 	assert.Error(t, err)
+
+	// A session whose access token was dropped after a 401 can still refresh.
+	_, err = ParseSession(`{"refresh_token":"only"}`)
+	assert.NoError(t, err)
 }
 
 func TestSessionExpired(t *testing.T) {

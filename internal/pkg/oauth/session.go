@@ -30,21 +30,16 @@ type Session struct {
 	OrgName      string    `json:"org_name,omitempty"`
 }
 
-func (s *Session) OrgLabel() string {
-	if s.OrgName != "" {
-		return s.OrgName
-	}
-	return s.OrgID
-}
-
 // ParseSession decodes a Session previously serialized with Marshal.
 func ParseSession(value string) (*Session, error) {
 	var s Session
 	if err := json.Unmarshal([]byte(value), &s); err != nil {
 		return nil, fmt.Errorf("failed to parse stored oauth session: %w", err)
 	}
-	if s.AccessToken == "" {
-		return nil, fmt.Errorf("stored oauth session has no access token")
+	// A session whose access token was dropped after a 401 keeps its refresh
+	// token, so it can still get a new access token.
+	if s.AccessToken == "" && s.RefreshToken == "" {
+		return nil, fmt.Errorf("stored oauth session has no access or refresh token")
 	}
 	return &s, nil
 }

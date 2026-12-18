@@ -139,7 +139,7 @@ func (c *UnassignCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *UnassignCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.inputFile = flags.NewFileFlag(c.Flags(), false, "input-file", "i", "file to read the assets from (or - for STDIN). Overrides positional asset arguments.")
 	c.flags.all = flags.NewBoolFlag(c.Flags(), "all", "", false,
 		"remove every one of the tag's assignments. Starts a bulk job instead of unassigning explicit assets.")
@@ -158,7 +158,7 @@ func (c *UnassignCommand) Init() error {
 
 func (c *UnassignCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

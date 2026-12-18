@@ -2,18 +2,17 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
-	"time"
 
 	"github.com/censys/cencli/internal/command"
 	"github.com/censys/cencli/internal/command/root"
 	"github.com/censys/cencli/internal/config"
 	client "github.com/censys/cencli/internal/pkg/clients/censys"
-	authdom "github.com/censys/cencli/internal/pkg/domain/auth"
+	"github.com/censys/cencli/internal/pkg/credential"
 	"github.com/censys/cencli/internal/pkg/formatter"
 	"github.com/censys/cencli/internal/store"
 )
@@ -47,7 +46,7 @@ func run() int {
 		return 1
 	}
 
-	ds, err := store.New(dir)
+	ds, err := store.New(dir, store.OnMigrated(printUpgradeNotice))
 	if err != nil {
 		formatter.PrintError(err, nil)
 		return 1
@@ -59,22 +58,11 @@ func run() int {
 		return 1
 	}
 
-	commandCtx := command.NewCommandContext(cfg, ds)
-
-	// Build client and app services (optional to allow config/init before auth)
-	sdkCtx, sdkCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer sdkCancel()
-	sdkClient, err := client.NewCensysSDK(sdkCtx, ds, cfg)
-	if err != nil {
-		if errors.Is(err, authdom.ErrAuthNotFound) {
-			// user hasn't configured enough to initialize the client
-		} else {
-			formatter.PrintError(err, nil)
-			return 1
-		}
-	} else {
-		commandCtx.SetCensysClient(sdkClient)
-	}
+	commandCtx := command.NewCommandContext(cfg, ds,
+		command.WithClientFactory(func(sel credential.Selection) (client.Client, error) {
+			return client.NewCensysSDK(ds, cfg, sel)
+		}),
+	)
 
 	rootCmd, err := command.RootCommandToCobra(root.NewRootCommand(commandCtx))
 	if err != nil {
@@ -92,4 +80,15 @@ func run() int {
 		return formatter.ExitCode(err)
 	}
 	return 0
+}
+
+// printUpgradeNotice tells the user, once, that stored credentials moved into
+// profiles.
+func printUpgradeNotice(r store.MigrationReport) {
+	if r.Profiles > 0 {
+		formatter.Printf(formatter.Stderr, "ℹ️  Moved %d saved credential(s) into profiles. Run `censys auth list` to see them.\n", r.Profiles)
+	}
+	if len(r.DroppedOrgIDs) > 0 {
+		formatter.Printf(formatter.Stderr, "ℹ️  These organization IDs were not kept: %s\n", strings.Join(r.DroppedOrgIDs, ", "))
+	}
 }

@@ -85,7 +85,7 @@ func (c *OperationsGetCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *OperationsGetCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.wait = flags.NewBoolFlag(c.Flags(), "wait", "w", false, "poll until the operation reaches a final status")
 	c.flags.timeout = flags.NewHumanDurationFlag(c.Flags(), false, "timeout", "",
 		mo.Some(defaultWaitTimeout), "how long to wait before giving up (requires --wait) - use 0 for no limit")
@@ -94,7 +94,7 @@ func (c *OperationsGetCommand) Init() error {
 
 func (c *OperationsGetCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

@@ -111,7 +111,7 @@ func (c *collectionsSDK) AggregateCollection(
 	latency := time.Since(start)
 	if err != nil {
 		zero := Result[components.SearchAggregateResponse]{}
-		return zero, NewClientError(err)
+		return zero, c.clientError(ctx, err)
 	}
 	searchAggregateResponse := res.GetResponseEnvelopeSearchAggregateResponse().GetResult()
 	return Result[components.SearchAggregateResponse]{

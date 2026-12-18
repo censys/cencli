@@ -79,7 +79,7 @@ func (c *Command) Examples() []string {
 
 func (c *Command) Init() error {
 	c.flags.inputFile = flags.NewFileFlag(c.Flags(), false, "input-file", "i", "file to read the host IPs from. Overrides the positional argument.")
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), false)
 	return nil
 }
 

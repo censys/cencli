@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/samber/mo"
@@ -26,8 +28,10 @@ import (
 	"github.com/censys/cencli/internal/pkg/cenclierrors"
 	client "github.com/censys/cencli/internal/pkg/clients/censys"
 	"github.com/censys/cencli/internal/pkg/credential"
+	authdom "github.com/censys/cencli/internal/pkg/domain/auth"
 	"github.com/censys/cencli/internal/pkg/domain/identifiers"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
+	"github.com/censys/cencli/internal/pkg/flags"
 	"github.com/censys/cencli/internal/pkg/formatter"
 	"github.com/censys/cencli/internal/pkg/styles"
 	"github.com/censys/cencli/internal/store"
@@ -38,6 +42,12 @@ type Context struct {
 	config              *config.Config
 	store               store.Store
 	censysClient        client.Client
+	clientFactory       ClientFactory
+	clientOnce          sync.Once
+	clientErr           error
+	cmdCtx              context.Context
+	profileFlag         string
+	getenv              func(string) string
 	logger              *slog.Logger
 	colorDisabledStdout bool
 	colorDisabledStderr bool
@@ -57,12 +67,34 @@ type Context struct {
 // ContextOpts are functional options for configuring Context
 type ContextOpts func(*Context)
 
+// ProfileFlagName is the global flag that selects a saved profile.
+const ProfileFlagName = "profile"
+
+// clientBuildTimeout bounds the store reads that choose the credential.
+const clientBuildTimeout = 5 * time.Second
+
+// ClientFactory builds the API client for the chosen credential. The Context
+// calls it on first use, after cobra has parsed the flags, so commands that
+// never call the API never build it.
+type ClientFactory func(sel credential.Selection) (client.Client, error)
+
+// WithGetenv replaces os.Getenv for reading credential environment variables.
+// It is for tests.
+func WithGetenv(getenv func(string) string) ContextOpts {
+	return func(c *Context) { c.getenv = getenv }
+}
+
+// WithClientFactory sets how the Context builds the API client.
+func WithClientFactory(f ClientFactory) ContextOpts {
+	return func(c *Context) { c.clientFactory = f }
+}
+
 func NewCommandContext(
 	cfg *config.Config,
 	st store.Store,
 	opts ...ContextOpts,
 ) *Context {
-	c := &Context{config: cfg, store: st, logger: slog.Default()}
+	c := &Context{config: cfg, store: st, logger: slog.Default(), getenv: os.Getenv}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -102,42 +134,97 @@ func (c *Context) SetLogger(l *slog.Logger) { c.logger = l }
 // SetClient sets the Context's client so that it can be used to initialize services.
 func (c *Context) SetCensysClient(cli client.Client) { c.censysClient = cli }
 
-// HasOrgID returns true if the context has a configured organization ID.
-func (c *Context) HasOrgID() bool {
-	return c.censysClient != nil && c.censysClient.HasOrgID()
+// SelectCredential chooses the credential for this command from --profile, the
+// credential environment variables, CENSYS_PROFILE and the active profile.
+func (c *Context) SelectCredential(ctx context.Context) (credential.Selection, error) {
+	return credential.Select(ctx, c.store, c.profileFlag, c.getenv)
 }
 
-// credentialInfo returns the active credential as reported by the client, or a
-// zero (KindNone) value when no client is set (e.g. before auth, or a test that
-// doesn't inject one).
-func (c *Context) credentialInfo() credential.Info {
-	if c.censysClient == nil {
-		return credential.Info{Kind: credential.KindNone}
+// ProfileFlag returns the value of --profile for this command.
+func (c *Context) ProfileFlag() string { return c.profileFlag }
+
+// Getenv reads an environment variable the same way credential selection does.
+func (c *Context) Getenv(key string) string { return c.getenv(key) }
+
+// APIClient returns the API client for the chosen credential, building it on
+// first use.
+func (c *Context) APIClient() (client.Client, cenclierrors.CencliError) { return c.apiClient() }
+
+// apiClient returns the API client, building it on first use.
+func (c *Context) apiClient() (client.Client, cenclierrors.CencliError) {
+	c.clientOnce.Do(func() {
+		if c.censysClient != nil || c.clientFactory == nil {
+			return
+		}
+		parent := c.cmdCtx
+		if parent == nil {
+			parent = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(parent, clientBuildTimeout)
+		defer cancel()
+		sel, err := c.SelectCredential(ctx)
+		if err != nil {
+			c.clientErr = err
+			return
+		}
+		c.censysClient, c.clientErr = c.clientFactory(sel)
+	})
+	switch {
+	case c.censysClient != nil:
+		return c.censysClient, nil
+	case c.clientErr != nil && !errors.Is(c.clientErr, authdom.ErrAuthNotFound):
+		return nil, cenclierrors.NewCencliError(c.clientErr)
+	default:
+		return nil, client.NewCensysClientNotConfiguredError()
 	}
-	return c.censysClient.CredentialInfo()
+}
+
+// credentialInfo returns the active credential as reported by the client. It
+// returns KindNone when no credential is configured, and an error when the
+// client could not be built for any other reason.
+func (c *Context) credentialInfo() (credential.Info, cenclierrors.CencliError) {
+	cli, err := c.apiClient()
+	if err == nil {
+		return cli.CredentialInfo(), nil
+	}
+	if c.clientErr != nil && !errors.Is(c.clientErr, authdom.ErrAuthNotFound) {
+		return credential.Info{Kind: credential.KindNone}, err
+	}
+	return credential.Info{Kind: credential.KindNone}, nil
 }
 
 // ResolveOrgID determines the organization a command should target.
 //
-// The two manual sources — the --org-id flag and the stored org-id global —
-// apply only to credentials that permit it (see credential.Info.AllowsManualOrg,
-// which allowlists personal access tokens). Every other credential kind carries
-// its own organization binding: that organization is used, and --org-id is
-// rejected as a usage error because it cannot apply.
-func (c *Context) ResolveOrgID(ctx context.Context, flagOrgID mo.Option[identifiers.OrganizationID]) (mo.Option[identifiers.OrganizationID], cenclierrors.CencliError) {
+// The manual sources (--org-id, --no-org and the stored org-id global) apply only
+// to credentials that permit it (see credential.Info.AllowsManualOrg, which
+// allowlists personal access tokens). Every other credential kind carries its
+// own organization binding: that organization is used, and the flags are
+// rejected as a usage error because they cannot apply.
+func (c *Context) ResolveOrgID(sel flags.OrgSelection) (mo.Option[identifiers.OrganizationID], cenclierrors.CencliError) {
 	zero := mo.None[identifiers.OrganizationID]()
-	info := c.credentialInfo()
+	info, err := c.credentialInfo()
+	if err != nil {
+		return zero, err
+	}
 
 	// ---- Not organization-scoped: the caller picks the organization per request.
 	if info.AllowsManualOrg() {
-		if flagOrgID.IsPresent() {
-			return flagOrgID, nil
+		switch {
+		case sel.OrgID.IsPresent():
+			return sel.OrgID, nil
+		case sel.NoOrg, info.OrgID == "":
+			return zero, nil
+		default:
+			defaultOrg, err := parseOrgID(info.OrgID)
+			if err != nil {
+				return zero, err
+			}
+			return mo.Some(defaultOrg), nil
 		}
-		return c.storedOrgID(ctx)
 	}
 
 	// ---- Credential carries its own organization; flags/config cannot override it.
-	if flagOrgID.IsPresent() {
+	if sel.IsSet() {
 		return zero, cenclierrors.NewOrgIDNotApplicableError(credentialScopeTarget(info))
 	}
 	if info.OrgID == "" {
@@ -150,6 +237,16 @@ func (c *Context) ResolveOrgID(ctx context.Context, flagOrgID mo.Option[identifi
 	return mo.Some(boundOrg), nil
 }
 
+// ResolveOrgIDFlag reads an organization flag and resolves it with
+// ResolveOrgID.
+func (c *Context) ResolveOrgIDFlag(f flags.OrgIDFlag) (mo.Option[identifiers.OrganizationID], cenclierrors.CencliError) {
+	sel, err := f.Value()
+	if err != nil {
+		return mo.None[identifiers.OrganizationID](), err
+	}
+	return c.ResolveOrgID(sel)
+}
+
 // ResolveRequiredOrgID is ResolveOrgID for commands that cannot run without an
 // organization. It distinguishes the two reasons an organization may be missing,
 // so the message names the real problem:
@@ -159,11 +256,11 @@ func (c *Context) ResolveOrgID(ctx context.Context, flagOrgID mo.Option[identifi
 //   - the credential can target one, but none was given or stored.
 func (c *Context) ResolveRequiredOrgID(
 	cmd *cobra.Command,
-	flagOrgID mo.Option[identifiers.OrganizationID],
+	sel flags.OrgSelection,
 ) (identifiers.OrganizationID, cenclierrors.CencliError) {
 	// Resolve first, so an inapplicable --org-id is always reported as such,
 	// consistently with every other command that accepts the flag.
-	orgID, err := c.ResolveOrgID(cmd.Context(), flagOrgID)
+	orgID, err := c.ResolveOrgID(sel)
 	if err != nil {
 		return identifiers.OrganizationID{}, err
 	}
@@ -171,8 +268,18 @@ func (c *Context) ResolveRequiredOrgID(
 		return orgID.MustGet(), nil
 	}
 
-	// Nothing to target. Say which of the two reasons applies.
-	info := c.credentialInfo()
+	// Nothing to target. Say which of the reasons applies.
+	info, err := c.credentialInfo()
+	if err != nil {
+		return identifiers.OrganizationID{}, err
+	}
+	if info.Kind == credential.KindNone {
+		return identifiers.OrganizationID{}, client.NewCensysClientNotConfiguredError()
+	}
+	if info.Kind == credential.KindServiceAccount {
+		// A Service Account from the environment has no stored organization.
+		return c.serviceAccountOrgID(cmd.Context())
+	}
 	if info.IsBoundToFreeAccount() {
 		return identifiers.OrganizationID{}, cenclierrors.NewOrganizationRequiredError(
 			cmd.CommandPath(), credentialScopeTarget(info))
@@ -180,11 +287,28 @@ func (c *Context) ResolveRequiredOrgID(
 	return identifiers.OrganizationID{}, cenclierrors.NewNoOrgIDError()
 }
 
+// serviceAccountOrgID asks the authorization server for a Service Account's
+// organization.
+func (c *Context) serviceAccountOrgID(ctx context.Context) (identifiers.OrganizationID, cenclierrors.CencliError) {
+	cli, err := c.apiClient()
+	if err != nil {
+		return identifiers.OrganizationID{}, err
+	}
+	bound, berr := cli.BoundOrgID(ctx)
+	if berr != nil {
+		return identifiers.OrganizationID{}, cenclierrors.NewCencliError(berr)
+	}
+	return parseOrgID(bound)
+}
+
 // EnsureFreeAccountAccess errors when the active credential is locked to an
 // organization, and so cannot read the user's free account. alternative is an
 // optional sentence pointing at the organization equivalent of the command.
 func (c *Context) EnsureFreeAccountAccess(cmd *cobra.Command, alternative string) cenclierrors.CencliError {
-	info := c.credentialInfo()
+	info, err := c.credentialInfo()
+	if err != nil {
+		return err
+	}
 	if info.IsBoundToOrg() {
 		return cenclierrors.NewFreeAccountRequiredError(
 			cmd.CommandPath(), credentialScopeTarget(info), alternative)
@@ -201,27 +325,11 @@ func credentialScopeTarget(info credential.Info) string {
 		return fmt.Sprintf("the organization [%s]", info.OrgName)
 	case info.OrgID != "":
 		return fmt.Sprintf("the organization [%s]", info.OrgID)
+	case info.Kind == credential.KindServiceAccount:
+		return "the Service Account's organization"
 	default:
 		return "your free account"
 	}
-}
-
-// storedOrgID reads the org-id global. Personal-access-token path only: an
-// OAuth login takes its organization from the login itself.
-func (c *Context) storedOrgID(ctx context.Context) (mo.Option[identifiers.OrganizationID], cenclierrors.CencliError) {
-	zero := mo.None[identifiers.OrganizationID]()
-	storedOrgID, err := c.store.GetLastUsedGlobalByName(ctx, config.OrgIDGlobalName)
-	if err != nil {
-		if errors.Is(err, store.ErrGlobalNotFound) {
-			return zero, nil
-		}
-		return zero, cenclierrors.NewCencliError(err)
-	}
-	parsed, perr := parseOrgID(storedOrgID.Value)
-	if perr != nil {
-		return zero, perr
-	}
-	return mo.Some(parsed), nil
 }
 
 func parseOrgID(value string) (identifiers.OrganizationID, cenclierrors.CencliError) {
@@ -393,11 +501,11 @@ func (c *Context) ViewService() (view.Service, cenclierrors.CencliError) {
 	if c.viewSvc != nil {
 		return c.viewSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.viewSvc = view.New(c.censysClient)
+	c.viewSvc = view.New(cli)
 	return c.viewSvc, nil
 }
 
@@ -414,11 +522,11 @@ func (c *Context) EnrichService() (enrich.Service, cenclierrors.CencliError) {
 	if c.enrichSvc != nil {
 		return c.enrichSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.enrichSvc = enrich.New(c.censysClient)
+	c.enrichSvc = enrich.New(cli)
 	return c.enrichSvc, nil
 }
 
@@ -435,11 +543,11 @@ func (c *Context) TagsService() (tags.Service, cenclierrors.CencliError) {
 	if c.tagsSvc != nil {
 		return c.tagsSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.tagsSvc = tags.New(c.censysClient)
+	c.tagsSvc = tags.New(cli)
 	return c.tagsSvc, nil
 }
 
@@ -456,11 +564,11 @@ func (c *Context) ScanService() (scan.Service, cenclierrors.CencliError) {
 	if c.scanSvc != nil {
 		return c.scanSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.scanSvc = scan.New(c.censysClient)
+	c.scanSvc = scan.New(cli)
 	return c.scanSvc, nil
 }
 
@@ -477,11 +585,11 @@ func (c *Context) SearchService() (search.Service, cenclierrors.CencliError) {
 	if c.searchSvc != nil {
 		return c.searchSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.searchSvc = search.New(c.censysClient)
+	c.searchSvc = search.New(cli)
 	return c.searchSvc, nil
 }
 
@@ -498,11 +606,11 @@ func (c *Context) CenseyeService() (censeye.Service, cenclierrors.CencliError) {
 	if c.censeyeSvc != nil {
 		return c.censeyeSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize
-	c.censeyeSvc = censeye.New(c.censysClient)
+	c.censeyeSvc = censeye.New(cli)
 	return c.censeyeSvc, nil
 }
 
@@ -518,11 +626,11 @@ func (c *Context) HistoryService() (history.Service, cenclierrors.CencliError) {
 	if c.historySvc != nil {
 		return c.historySvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize
-	c.historySvc = history.New(c.censysClient)
+	c.historySvc = history.New(cli)
 	return c.historySvc, nil
 }
 
@@ -538,11 +646,11 @@ func (c *Context) AggregateService() (aggregate.Service, cenclierrors.CencliErro
 	if c.aggregateSvc != nil {
 		return c.aggregateSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.aggregateSvc = aggregate.New(c.censysClient)
+	c.aggregateSvc = aggregate.New(cli)
 	return c.aggregateSvc, nil
 }
 
@@ -559,11 +667,11 @@ func (c *Context) CreditsService() (credits.Service, cenclierrors.CencliError) {
 	if c.creditsSvc != nil {
 		return c.creditsSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.creditsSvc = credits.New(c.censysClient)
+	c.creditsSvc = credits.New(cli)
 	return c.creditsSvc, nil
 }
 
@@ -580,11 +688,11 @@ func (c *Context) OrganizationsService() (organizations.Service, cenclierrors.Ce
 	if c.orgSvc != nil {
 		return c.orgSvc, nil
 	}
-	if c.censysClient == nil {
-		return nil, client.NewCensysClientNotConfiguredError()
+	cli, err := c.apiClient()
+	if err != nil {
+		return nil, err
 	}
-	// Memoize the service instance since it's stateless and thread-safe for reuse
-	c.orgSvc = organizations.New(c.censysClient)
+	c.orgSvc = organizations.New(cli)
 	return c.orgSvc, nil
 }
 

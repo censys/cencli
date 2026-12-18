@@ -52,6 +52,10 @@ func (f *uuidFlag) Value() (mo.Option[uuid.UUID], cenclierrors.CencliError) {
 	if err != nil {
 		return mo.None[uuid.UUID](), err
 	}
+	if value == "" && f.stringFlag.wasProvided() {
+		// --flag= with nothing after it is a mistake, not a request for the default.
+		return mo.None[uuid.UUID](), NewInvalidUUIDFlagError(f.stringFlag.name, value)
+	}
 	if value == "" && !f.stringFlag.required {
 		return f.defaultValue, nil
 	}

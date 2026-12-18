@@ -19,35 +19,62 @@ func TestOrgIDFlag(t *testing.T) {
 	tests := []struct {
 		name          string
 		args          []string
-		expectedValue mo.Option[identifiers.OrganizationID]
+		expectedValue OrgSelection
 		expectError   bool
 		expectedError error
 	}{
 		{
 			name:          "valid org id",
 			args:          []string{"--org-id", "123e4567-e89b-12d3-a456-426614174000"},
-			expectedValue: mo.Some(validOrgID),
+			expectedValue: OrgSelection{OrgID: mo.Some(validOrgID)},
 			expectError:   false,
 		},
 		{
 			name:          "invalid org id",
 			args:          []string{"--org-id", "invalid"},
-			expectedValue: mo.None[identifiers.OrganizationID](),
+			expectedValue: OrgSelection{},
 			expectError:   true,
 			expectedError: NewInvalidUUIDFlagError("org-id", "invalid"),
 		},
 		{
 			name:          "flag not set",
 			args:          []string{},
-			expectedValue: mo.None[identifiers.OrganizationID](),
+			expectedValue: OrgSelection{},
 			expectError:   false,
+		},
+		{
+			name:          "no org",
+			args:          []string{"--no-org"},
+			expectedValue: OrgSelection{NoOrg: true},
+			expectError:   false,
+		},
+		{
+			name:          "empty org id and no org together",
+			args:          []string{"--org-id=", "--no-org"},
+			expectedValue: OrgSelection{},
+			expectError:   true,
+			expectedError: NewConflictingFlagsError("org-id", "no-org"),
+		},
+		{
+			name:          "malformed org id and no org together",
+			args:          []string{"--org-id", "nope", "--no-org"},
+			expectedValue: OrgSelection{},
+			expectError:   true,
+			expectedError: NewConflictingFlagsError("org-id", "no-org"),
+		},
+		{
+			name:          "org id and no org together",
+			args:          []string{"--org-id", "123e4567-e89b-12d3-a456-426614174000", "--no-org"},
+			expectedValue: OrgSelection{},
+			expectError:   true,
+			expectedError: NewConflictingFlagsError("org-id", "no-org"),
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := &cobra.Command{}
-			orgFlag := NewOrgIDFlag(cmd.Flags(), "")
+			orgFlag := NewOrgIDFlag(cmd.Flags(), true)
 			cmd.SetArgs(tc.args)
 			cmd.Run = func(cmd *cobra.Command, args []string) {
 				value, err := orgFlag.Value()
@@ -70,7 +97,7 @@ func TestOrgIDFlag(t *testing.T) {
 
 func TestOrgIDFlag_Properties(t *testing.T) {
 	cmd := &cobra.Command{}
-	NewOrgIDFlag(cmd.Flags(), "")
+	NewOrgIDFlag(cmd.Flags(), true)
 
 	// Check that the flag exists and has correct properties
 	flag := cmd.Flags().Lookup("org-id")
@@ -81,24 +108,15 @@ func TestOrgIDFlag_Properties(t *testing.T) {
 	assert.Equal(t, "", flag.DefValue) // Should have no default value
 }
 
-func TestOrgIDFlag_ShortOverride(t *testing.T) {
+func TestOrgIDFlag_WithoutFreeAccount(t *testing.T) {
 	cmd := &cobra.Command{}
-	orgFlag := NewOrgIDFlag(cmd.Flags(), "x")
+	orgFlag := NewOrgIDFlag(cmd.Flags(), false)
+	assert.Nil(t, cmd.Flags().Lookup("no-org"), "commands that need an organization have no --no-org")
 
-	// Check that the short override works
-	flag := cmd.Flags().Lookup("org-id")
-	require.NotNil(t, flag, "org-id flag should exist")
-	assert.Equal(t, "x", flag.Shorthand)
-
-	// Test that the short override actually works
-	validUUID := uuid.MustParse("123e4567-e89b-12d3-a456-426614174000")
-	validOrgID := identifiers.NewOrganizationID(validUUID)
-
-	cmd.SetArgs([]string{"-x", "123e4567-e89b-12d3-a456-426614174000"})
+	cmd.SetArgs([]string{"--org-id="})
 	cmd.Run = func(cmd *cobra.Command, args []string) {
-		value, err := orgFlag.Value()
-		require.NoError(t, err)
-		assert.Equal(t, mo.Some(validOrgID), value)
+		_, err := orgFlag.Value()
+		assert.Equal(t, NewInvalidUUIDFlagError("org-id", ""), err)
 	}
 	require.NoError(t, cmd.Execute())
 }
