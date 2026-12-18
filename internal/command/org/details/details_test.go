@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	clientmocks "github.com/censys/cencli/gen/client/mocks"
+	"github.com/censys/cencli/internal/pkg/credential"
+
 	"github.com/censys/censys-sdk-go/models/components"
 	"github.com/google/uuid"
 	"github.com/samber/mo"
@@ -30,6 +33,7 @@ func TestOrgDetailsCommand(t *testing.T) {
 	testCases := []struct {
 		name    string
 		store   func(ctrl *gomock.Controller) store.Store
+		cred    credential.Info
 		service func(ctrl *gomock.Controller) organizations.Service
 		args    []string
 		assert  func(t *testing.T, stdout, stderr string, err error)
@@ -75,17 +79,10 @@ func TestOrgDetailsCommand(t *testing.T) {
 		{
 			name: "success - get details with stored org ID",
 			store: func(ctrl *gomock.Controller) store.Store {
-				mockStore := storemocks.NewMockStore(ctrl)
-				mockStore.EXPECT().GetLastUsedGlobalByName(
-					gomock.Any(),
-					"org-id",
-				).Return(&store.ValueForGlobal{
-					ID:    1,
-					Name:  "org-id",
-					Value: "58857aac-4b76-46ec-a567-0e02b2c3d479",
-				}, nil)
-				return mockStore
+				return storemocks.NewMockStore(ctrl)
 			},
+			// A personal access token profile's default organization.
+			cred: credential.Info{Kind: credential.KindPersonalAccessToken, OrgID: "58857aac-4b76-46ec-a567-0e02b2c3d479"},
 			service: func(ctrl *gomock.Controller) organizations.Service {
 				mockSvc := orgmocks.NewMockOrganizationsService(ctrl)
 				mockSvc.EXPECT().GetOrganizationDetails(
@@ -170,12 +167,10 @@ func TestOrgDetailsCommand(t *testing.T) {
 		// Error cases
 		{
 			name: "error - no org ID configured",
+			// A personal access token with no default organization.
+			cred: credential.Info{Kind: credential.KindPersonalAccessToken},
 			store: func(ctrl *gomock.Controller) store.Store {
 				mockStore := storemocks.NewMockStore(ctrl)
-				mockStore.EXPECT().GetLastUsedGlobalByName(
-					gomock.Any(),
-					"org-id",
-				).Return(nil, store.ErrGlobalNotFound)
 				return mockStore
 			},
 			service: func(ctrl *gomock.Controller) organizations.Service {
@@ -255,6 +250,11 @@ func TestOrgDetailsCommand(t *testing.T) {
 			opts := []command.ContextOpts{command.WithOrganizationsService(orgSvc)}
 
 			cmdContext := command.NewCommandContext(cfg, tc.store(ctrl), opts...)
+			if tc.cred.Kind != credential.KindNone {
+				cli := clientmocks.NewMockClient(ctrl)
+				cli.EXPECT().CredentialInfo().Return(tc.cred).AnyTimes()
+				cmdContext.SetCensysClient(cli)
+			}
 			rootCmd, err := command.RootCommandToCobra(NewDetailsCommand(cmdContext))
 			require.NoError(t, err)
 

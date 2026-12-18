@@ -142,7 +142,7 @@ func TestTagsDeleteCommand(t *testing.T) {
 			service:       deleteNoCallService,
 			assert: func(t *testing.T, stdout, stderr string, err error) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "cancelled")
+				require.Contains(t, err.Error(), "interrupted")
 			},
 		},
 		{
@@ -199,4 +199,12 @@ func TestTagsDeleteCommand(t *testing.T) {
 			tc.assert(t, stdout, stderr, err)
 		})
 	}
+}
+
+func TestTagsDeleteQuiet(t *testing.T) {
+	t.Setenv("CENCLI_QUIET", "true")
+	svc := deleteSuccessService("alpha")(gomock.NewController(t))
+	stdout, _, err := runDeleteCommand(t, svc, deleteSeams{}, []string{"alpha", "--yes"})
+	require.NoError(t, err)
+	require.Empty(t, stdout)
 }

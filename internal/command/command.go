@@ -1,6 +1,7 @@
 package command
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -13,6 +14,17 @@ import (
 // Command is an interface that all CLI commands must implement.
 // This allows new Commands to not have to worry about cobra specifics.
 // Everything that implements Command MUST embed BaseCommand.
+// HiddenCommand is implemented by commands that run but do not appear in help.
+type HiddenCommand interface {
+	Hidden() bool
+}
+
+// RawArgsCommand is implemented by commands that receive every argument,
+// including flags, as positional arguments without parsing them.
+type RawArgsCommand interface {
+	DisableFlagParsing() bool
+}
+
 type Command interface {
 	// AddSubCommand adds one or more subcommands to the command.
 	// Should not be implemented.
@@ -112,6 +124,12 @@ func toCobra(cmd Command) (*cobra.Command, error) {
 	// Custom flag error handler to wrap flag parsing errors as CencliError
 	// This ensures usage information is printed for flag errors like unknown flags
 	cobraCmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		// A value given to a yes-or-no flag, such as --with-token=<token>, may
+		// be a secret, so the error names the flag without the value.
+		var invalid *pflag.InvalidValueError
+		if errors.As(err, &invalid) && invalid.GetFlag().Value.Type() == "bool" {
+			err = fmt.Errorf("--%s takes no value", invalid.GetFlag().Name)
+		}
 		return cenclierrors.NewUsageError(err)
 	})
 
@@ -133,6 +151,13 @@ func toCobra(cmd Command) (*cobra.Command, error) {
 		return nil, fmt.Errorf("Short() is empty")
 	}
 	cobraCmd.Long = cmd.Long()
+
+	if h, ok := cmd.(HiddenCommand); ok {
+		cobraCmd.Hidden = h.Hidden()
+	}
+	if r, ok := cmd.(RawArgsCommand); ok {
+		cobraCmd.DisableFlagParsing = r.DisableFlagParsing()
+	}
 
 	if args := cmd.Args(); args == nil {
 		return nil, fmt.Errorf("Args() is nil")

@@ -29,6 +29,7 @@ Flags:
   -h, --help                help for assign
   -i, --input-file string   file to read the assets from (or - for STDIN). Overrides positional asset arguments.
       --max-assets int      cap the number of assets a bulk job tags (requires --query). The effective cap is the smaller of this and your plan's tag asset limit.
+      --no-org              use your free account instead of an organization (personal access tokens only)
   -o, --org-id string       organization ID to target (personal access tokens only)
       --query string        CenQL query selecting the assets to tag. Starts a bulk job instead of assigning explicit assets.
       --timeout string      how long to wait before giving up (requires --wait) - use 0 for no limit (default "30m0s")
@@ -40,6 +41,7 @@ Global Flags:
       --no-color                disable ANSI colors and styles
       --no-spinner              disable spinner during operations
   -O, --output-format string    output format (json|yaml|tree|short|template) (default "short")
+      --profile string          profile to use, or to save with 'auth login'
   -q, --quiet                   suppress non-essential output
   -S, --streaming               enable streaming output mode (NDJSON) for commands that support it
       --timeout-http duration   per-request timeout for HTTP requests (e.g. 10s, 1m) - use 0 to disable

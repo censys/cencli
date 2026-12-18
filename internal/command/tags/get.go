@@ -80,13 +80,13 @@ func (c *GetCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *GetCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	return nil
 }
 
 func (c *GetCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

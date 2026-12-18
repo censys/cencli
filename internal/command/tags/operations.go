@@ -37,7 +37,7 @@ Bulk assign and unassign submit a job rather than acting immediately; these comm
 }
 
 func (c *OperationsCommand) Args() command.PositionalArgs {
-	return command.ExactArgs(0)
+	return command.SubcommandArgs()
 }
 
 func (c *OperationsCommand) DefaultOutputType() command.OutputType {

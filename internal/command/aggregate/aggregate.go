@@ -98,7 +98,7 @@ func (c *Command) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *Command) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.collectionID = flags.NewUUIDFlag(
 		c.Flags(),
 		false,
@@ -152,17 +152,11 @@ func (c *Command) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliE
 	c.query = args[0]
 	c.field = args[1]
 	// validate orgID (if present)
-	flagOrgID, err := c.flags.orgID.Value()
+	orgID, err := c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}
-	// Route through the credential-aware resolver: --org-id applies only to
-	// personal access tokens, so this rejects it when the credential defines the
-	// organization itself, and otherwise supplies the credential's organization.
-	c.orgID, err = c.ResolveOrgID(cmd.Context(), flagOrgID)
-	if err != nil {
-		return err
-	}
+	c.orgID = orgID
 	// validate collectionID (if present)
 	collectionID, err := c.flags.collectionID.Value()
 	if err != nil {

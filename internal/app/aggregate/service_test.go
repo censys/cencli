@@ -341,7 +341,7 @@ func TestAggregateService(t *testing.T) {
 			assert: func(t *testing.T, res Result, err cenclierrors.CencliError) {
 				require.Error(t, err)
 				require.Equal(t, Result{}, res)
-				require.Contains(t, err.Error(), "the operation's context was cancelled before it completed")
+				require.Contains(t, err.Error(), "the operation was interrupted before it completed")
 			},
 		},
 	}

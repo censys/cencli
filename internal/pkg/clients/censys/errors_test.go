@@ -255,7 +255,7 @@ func TestParseSDKError_Comprehensive(t *testing.T) {
 			expectedStatus: "unknown",
 			expectedCode:   mo.None[int64](),
 			expectedOutput: "network connection failed",
-			expectedTitle:  "Unknown Error",
+			expectedTitle:  "Error",
 		},
 		{
 			name:           "Wrapped unknown error",
@@ -264,7 +264,7 @@ func TestParseSDKError_Comprehensive(t *testing.T) {
 			expectedStatus: "unknown",
 			expectedCode:   mo.None[int64](),
 			expectedOutput: "wrapped: original error",
-			expectedTitle:  "Unknown Error",
+			expectedTitle:  "Error",
 		},
 		{
 			name:           "Context canceled",
@@ -272,7 +272,7 @@ func TestParseSDKError_Comprehensive(t *testing.T) {
 			expectedType:   "ClientErrorAdapter",
 			expectedStatus: "unknown",
 			expectedCode:   mo.None[int64](),
-			expectedOutput: "the operation's context was cancelled before it completed",
+			expectedOutput: "the operation was interrupted before it completed",
 			expectedTitle:  "Interrupted",
 		},
 		{

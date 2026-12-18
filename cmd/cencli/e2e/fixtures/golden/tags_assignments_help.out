@@ -22,6 +22,7 @@ Flags:
       --created-by string       filter by the UUID of the assignment's creator
   -h, --help                    help for assignments
   -p, --max-pages int           maximum number of pages to fetch (-1 for all pages) (default 1)
+      --no-org                  use your free account instead of an organization (personal access tokens only)
       --order-by string         sort order (create_time_asc, create_time_desc)
   -o, --org-id string           organization ID to target (personal access tokens only)
   -n, --page-size int           number of assignments to return per page (default 100)
@@ -31,6 +32,7 @@ Global Flags:
       --no-color                disable ANSI colors and styles
       --no-spinner              disable spinner during operations
   -O, --output-format string    output format (json|yaml|tree|short|template) (default "short")
+      --profile string          profile to use, or to save with 'auth login'
   -q, --quiet                   suppress non-essential output
   -S, --streaming               enable streaming output mode (NDJSON) for commands that support it
       --timeout-http duration   per-request timeout for HTTP requests (e.g. 10s, 1m) - use 0 to disable

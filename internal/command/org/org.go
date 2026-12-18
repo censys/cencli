@@ -33,14 +33,13 @@ func (c *Command) Short() string {
 func (c *Command) Long() string {
 	return `Manage and view organization details including credits, members, and organization information.
 
-By default, these commands use your stored organization ID. If no organization ID is stored,
-or you want to query a different organization, use the --org-id flag on each subcommand.
-
-To store a default organization ID, run: censys config org-id add`
+These commands use the organization of your profile. A browser login or service account
+is bound to one organization. A personal access token profile uses its default organization,
+which "censys auth set-org" sets, and --org-id chooses another one for a single command.`
 }
 
 func (c *Command) Args() command.PositionalArgs {
-	return command.ExactArgs(0)
+	return command.SubcommandArgs()
 }
 
 func (c *Command) DefaultOutputType() command.OutputType {

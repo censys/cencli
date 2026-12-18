@@ -49,7 +49,7 @@ func (c *Command) Short() string {
 }
 
 func (c *Command) Args() command.PositionalArgs {
-	return command.ExactArgs(0)
+	return command.SubcommandArgs()
 }
 
 func (c *Command) DefaultOutputType() command.OutputType {
@@ -64,6 +64,8 @@ func (c *Command) Init() error {
 	if err := config.BindGlobalFlags(c.PersistentFlags(), c.Config()); err != nil {
 		return fmt.Errorf("failed to bind global flags: %w", err)
 	}
+	// Not bound to viper: the profile comes from this flag or CENSYS_PROFILE only.
+	c.PersistentFlags().String(command.ProfileFlagName, "", "profile to use, or to save with 'auth login'")
 
 	return c.AddSubCommands(
 		view.NewViewCommand(c.Context),
@@ -135,6 +137,9 @@ func rootHelpFunc(w io.Writer, cmd *cobra.Command) string {
 		}
 		b.WriteRune('\n')
 	}
+
+	b.WriteString(styles.GlobalStyles.Info.Render("Global Flags:") + "\n")
+	b.WriteString(command.StyledFlagUsages(cmd.PersistentFlags()) + "\n")
 
 	if cmd.HasAvailableSubCommands() {
 		b.WriteString(styles.GlobalStyles.Comment.Render(

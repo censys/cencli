@@ -8,6 +8,8 @@ import (
 	"github.com/censys/cencli/internal/app/credits"
 	"github.com/censys/cencli/internal/command"
 	"github.com/censys/cencli/internal/pkg/cenclierrors"
+	"github.com/censys/cencli/internal/pkg/flags"
+	"github.com/censys/cencli/internal/pkg/formatter"
 )
 
 const cmdName = "credits"
@@ -73,7 +75,7 @@ func (c *Command) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliE
 	}
 	// Free user credits are a free-account-only API, so a credential locked to an
 	// organization can never read them.
-	return c.EnsureFreeAccountAccess(cmd, "To view your organization's credits run 'censys org credits'")
+	return c.EnsureFreeAccountAccess(cmd, "To see your organization's credits, run 'censys org credits'.")
 }
 
 func (c *Command) Run(cmd *cobra.Command, args []string) cenclierrors.CencliError {
@@ -92,7 +94,14 @@ func (c *Command) Run(cmd *cobra.Command, args []string) cenclierrors.CencliErro
 	}
 
 	c.PrintAppResponseMeta(c.result.Meta)
-	return c.PrintData(c, c.result.Data)
+	if err := c.PrintData(c, c.result.Data); err != nil {
+		return err
+	}
+	// Only a personal access token can have an organization here.
+	if orgID, err := c.ResolveOrgID(flags.OrgSelection{}); err == nil && orgID.IsPresent() && !c.Config().Quiet {
+		formatter.Println(formatter.Stderr, "These are your free account's credits. To see your organization's credits, run 'censys org credits'.")
+	}
+	return nil
 }
 
 func (c *Command) RenderShort() cenclierrors.CencliError {

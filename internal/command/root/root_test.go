@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,9 @@ import (
 	storemocks "github.com/censys/cencli/gen/store/mocks"
 	"github.com/censys/cencli/internal/command"
 	"github.com/censys/cencli/internal/config"
+	client "github.com/censys/cencli/internal/pkg/clients/censys"
+	"github.com/censys/cencli/internal/pkg/credential"
+	authdom "github.com/censys/cencli/internal/pkg/domain/auth"
 	"github.com/censys/cencli/internal/pkg/formatter"
 )
 
@@ -80,4 +84,51 @@ func TestRootHelpFunc_NoSubcommands(t *testing.T) {
 	if strings.Contains(out, "Available Commands:") {
 		t.Fatalf("did not expect Available Commands section when none exist, got: %s", out)
 	}
+}
+
+// The API client is built after cobra parses flags, so the factory sees flag
+// values, and commands that never call the API never build a client.
+func TestRoot_ClientFactoryRunsAfterFlagParsing(t *testing.T) {
+	run := func(t *testing.T, args ...string) (calls int, seenHTTPTimeout time.Duration, execErr error) {
+		t.Helper()
+		formatter.Stdout, formatter.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+		viper.Reset()
+		cfg, err := config.New(t.TempDir())
+		require.NoError(t, err)
+		ds := storemocks.NewMockStore(gomock.NewController(t))
+		ctx := command.NewCommandContext(cfg, ds, command.WithGetenv(envToken), command.WithClientFactory(func(credential.Selection) (client.Client, error) {
+			calls++
+			seenHTTPTimeout = cfg.Timeouts.HTTP
+			return nil, authdom.ErrAuthNotFound
+		}))
+		root, cerr := command.RootCommandToCobra(NewRootCommand(ctx))
+		require.NoError(t, cerr)
+		root.SetArgs(args)
+		execErr = root.Execute()
+		return calls, seenHTTPTimeout, execErr
+	}
+
+	t.Run("a command that calls the API sees --timeout-http", func(t *testing.T) {
+		calls, timeout, err := run(t, "view", "8.8.8.8", "--timeout-http", "17s")
+		require.ErrorContains(t, err, "No credential is configured")
+		require.Equal(t, 1, calls)
+		require.Equal(t, 17*time.Second, timeout)
+	})
+
+	t.Run("help and version never build the client", func(t *testing.T) {
+		for _, args := range [][]string{{"--help"}, {"version"}, {"view", "--help"}} {
+			calls, _, err := run(t, args...)
+			require.NoError(t, err, "args %v", args)
+			require.Zero(t, calls, "args %v", args)
+		}
+	})
+}
+
+// envToken supplies a personal access token through CENSYS_API_TOKEN, so
+// credential selection succeeds without reading the store.
+func envToken(key string) string {
+	if key == credential.EnvAPIToken {
+		return "test-token"
+	}
+	return ""
 }

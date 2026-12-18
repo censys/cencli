@@ -21,7 +21,6 @@ import (
 	"github.com/censys/cencli/internal/pkg/domain/identifiers"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/store"
 )
 
 const (
@@ -33,8 +32,8 @@ const (
 
 var (
 	patCredential      = credential.Info{Kind: credential.KindPersonalAccessToken}
-	oauthOrgCredential = credential.Info{Kind: credential.KindOAuth, OrgID: testBoundOrg, OrgName: "Censys"}
-	oauthFreeAccount   = credential.Info{Kind: credential.KindOAuth}
+	oauthOrgCredential = credential.Info{Kind: credential.KindBrowser, OrgID: testBoundOrg, OrgName: "Censys"}
+	oauthFreeAccount   = credential.Info{Kind: credential.KindBrowser}
 )
 
 func orgID(s string) identifiers.OrganizationID {
@@ -44,11 +43,11 @@ func orgID(s string) identifiers.OrganizationID {
 // env describes the credential a command runs under and the org-id global it
 // finds stored ("" means none).
 type env struct {
-	cred      credential.Info
-	storedOrg string
+	cred       credential.Info
+	defaultOrg string
 }
 
-var patWithStoredOrg = env{cred: patCredential, storedOrg: testStoredOrg}
+var patWithStoredOrg = env{cred: patCredential, defaultOrg: testStoredOrg}
 
 func runScanCommand(
 	t *testing.T,
@@ -71,16 +70,13 @@ func runScanCommand(
 	defer ctrl.Finish()
 
 	ds := storemocks.NewMockStore(ctrl)
-	if e.storedOrg != "" {
-		ds.EXPECT().GetLastUsedGlobalByName(gomock.Any(), config.OrgIDGlobalName).
-			Return(&store.ValueForGlobal{Value: e.storedOrg}, nil).AnyTimes()
-	} else {
-		ds.EXPECT().GetLastUsedGlobalByName(gomock.Any(), config.OrgIDGlobalName).
-			Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
+	cred := e.cred
+	if e.defaultOrg != "" {
+		cred.OrgID = e.defaultOrg
 	}
 
 	cli := clientmocks.NewMockClient(ctrl)
-	cli.EXPECT().CredentialInfo().Return(e.cred).AnyTimes()
+	cli.EXPECT().CredentialInfo().Return(cred).AnyTimes()
 
 	cmdContext := command.NewCommandContext(cfg, ds, command.WithScanService(svc))
 	cmdContext.SetCensysClient(cli)

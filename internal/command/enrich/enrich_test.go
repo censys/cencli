@@ -20,7 +20,6 @@ import (
 	"github.com/censys/cencli/internal/pkg/domain/assets"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/store"
 )
 
 const testOrgID = "550e8400-e29b-41d4-a716-446655440001"
@@ -82,14 +81,14 @@ func TestEnrichCommand(t *testing.T) {
 			},
 		},
 		{
-			name: "error - missing org id",
+			name: "error - no credential",
 			service: func(ctrl *gomock.Controller) enrich.Service {
 				return enrichmocks.NewMockEnrichService(ctrl) // not called
 			},
 			args: []string{"8.8.8.8"},
 			assert: func(t *testing.T, stdout, stderr string, err error) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "organization")
+				require.Contains(t, err.Error(), "censys auth login")
 			},
 		},
 		{
@@ -133,8 +132,6 @@ func TestEnrichCommand(t *testing.T) {
 			mockStore := storemocks.NewMockStore(ctrl)
 			// With no OAuth client set, ResolveOrgID falls back to the stored
 			// org-id global; absent here so a missing --org-id fails cleanly.
-			mockStore.EXPECT().GetLastUsedGlobalByName(gomock.Any(), gomock.Any()).
-				Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
 			cmdContext := command.NewCommandContext(cfg, mockStore, command.WithEnrichService(tc.service(ctrl)))
 			rootCmd, err := command.RootCommandToCobra(NewEnrichCommand(cmdContext))
 			require.NoError(t, err)

@@ -92,7 +92,7 @@ Suppress non-essential output.
 **Type:** `boolean`  
 **Default:** `false`
 
-When enabled, suppresses response metadata and other informational messages, showing only the primary command output.
+When enabled, suppresses response metadata, confirmations such as `Tag "x" deleted.` and other informational messages, showing only the primary command output.
 
 ### `--debug`
 
@@ -285,5 +285,5 @@ Override the default configuration directory location.
 When set, `cencli` will use this directory instead of `~/.config/cencli` for storing configuration, templates, and the database.
 
 ```bash
-CENCLI_DATA_DIR=/custom/path censys config auth add
+CENCLI_DATA_DIR=/custom/path censys auth login
 ```

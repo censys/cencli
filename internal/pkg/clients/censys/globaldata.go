@@ -269,7 +269,7 @@ func (g *globalDataSDK) Aggregate(
 	latency := time.Since(start)
 	if err != nil {
 		zero := Result[components.SearchAggregateResponse]{}
-		return zero, NewClientError(err)
+		return zero, g.clientError(ctx, err)
 	}
 	searchAggregateResponse := res.GetResponseEnvelopeSearchAggregateResponse().GetResult()
 	return Result[components.SearchAggregateResponse]{
@@ -377,7 +377,7 @@ func (g *globalDataSDK) CreateWebPropertyRescan(
 	latency := time.Since(start)
 	if err != nil {
 		zero := Result[components.TrackedScan]{}
-		return zero, NewClientError(err)
+		return zero, g.clientError(ctx, err)
 	}
 	scan := res.GetResponseEnvelopeTrackedScan().GetResult()
 	return Result[components.TrackedScan]{

@@ -571,7 +571,7 @@ func TestGetHostHistory(t *testing.T) {
 			toTime:   toTime,
 			assert: func(t *testing.T, res HostHistoryResult, err cenclierrors.CencliError) {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "the operation's context was cancelled before it completed")
+				assert.Contains(t, err.Error(), "the operation was interrupted before it completed")
 			},
 		},
 		{

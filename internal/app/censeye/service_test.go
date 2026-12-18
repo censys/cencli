@@ -278,7 +278,7 @@ func TestInvestigateHost(t *testing.T) {
 			rarityMax: 100,
 			assert: func(t *testing.T, res InvestigateHostResult, err cenclierrors.CencliError) {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "the operation's context was cancelled before it completed")
+				assert.Contains(t, err.Error(), "the operation was interrupted before it completed")
 			},
 		},
 		{

@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	clientmocks "github.com/censys/cencli/gen/client/mocks"
+	"github.com/censys/cencli/internal/pkg/credential"
+
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -225,4 +228,31 @@ func TestTagsListCommand_PartialError(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, stdout, "alpha", "should render partial data to stdout")
 	require.Contains(t, stderr, "network error on page 2", "should print the partial error to stderr")
+}
+
+// Tags commands resolve the organization like every other command, so a
+// credential that carries its own organization rejects --org-id and --no-org.
+func TestTagsListRejectsOrgFlagsForBoundCredential(t *testing.T) {
+	for _, args := range [][]string{
+		{"--org-id", "11111111-1111-1111-1111-111111111111"},
+		{"--no-org"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			viper.Reset()
+			cfg, err := config.New(t.TempDir())
+			require.NoError(t, err)
+			formatter.Stdout, formatter.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+
+			ctrl := gomock.NewController(t)
+			cli := clientmocks.NewMockClient(ctrl)
+			cli.EXPECT().CredentialInfo().Return(credential.Info{Kind: credential.KindBrowser, OrgID: "22222222-2222-2222-2222-222222222222"}).AnyTimes()
+			cmdContext := command.NewCommandContext(cfg, storemocks.NewMockStore(ctrl), command.WithTagsService(tagsmocks.NewMockTagsService(ctrl)))
+			cmdContext.SetCensysClient(cli)
+
+			rootCmd, buildErr := command.RootCommandToCobra(NewListCommand(cmdContext))
+			require.NoError(t, buildErr)
+			rootCmd.SetArgs(args)
+			require.ErrorContains(t, rootCmd.Execute(), "apply only to personal access tokens")
+		})
+	}
 }

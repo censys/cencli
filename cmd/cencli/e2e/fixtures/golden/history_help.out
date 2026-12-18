@@ -26,6 +26,7 @@ Flags:
   -e, --end string        end time
   -h, --help              help for history
       --mode string       web property history source: snapshots (one lookup per day) or events (scan timeline) (default "snapshots")
+      --no-org            use your free account instead of an organization (personal access tokens only)
   -o, --org-id string     organization ID to target (personal access tokens only)
   -s, --start string      start time
 
@@ -34,6 +35,7 @@ Global Flags:
       --no-color                disable ANSI colors and styles
       --no-spinner              disable spinner during operations
   -O, --output-format string    output format (json|yaml|tree|short|template) (default "json")
+      --profile string          profile to use, or to save with 'auth login'
   -q, --quiet                   suppress non-essential output
   -S, --streaming               enable streaming output mode (NDJSON) for commands that support it
       --timeout-http duration   per-request timeout for HTTP requests (e.g. 10s, 1m) - use 0 to disable

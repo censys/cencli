@@ -3,112 +3,168 @@ package credential
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
 
-	"github.com/censys/cencli/gen/store/mocks"
-	"github.com/censys/cencli/internal/config"
-	authdom "github.com/censys/cencli/internal/pkg/domain/auth"
 	"github.com/censys/cencli/internal/store"
 )
 
-func TestActive(t *testing.T) {
+func env(vars map[string]string) func(string) string {
+	return func(k string) string { return vars[k] }
+}
+
+func newStore(t *testing.T) store.Store {
+	t.Helper()
+	s, err := store.New(t.TempDir())
+	require.NoError(t, err)
+	return s
+}
+
+func savePAT(t *testing.T, s store.Store, name, token, orgID string) {
+	t.Helper()
+	cred, err := MarshalPersonalAccessToken(token)
+	require.NoError(t, err)
+	_, err = s.SaveProfile(context.Background(), store.Profile{
+		Name: name, Kind: store.ProfileKindPersonalAccessToken, Credential: cred, OrgID: orgID,
+	}, 0)
+	require.NoError(t, err)
+}
+
+func TestSelect(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("oauth wins when more recently used", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		ds := mocks.NewMockStore(ctrl)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.OAuthSessionName).
-			Return(&store.ValueForAuth{Name: config.OAuthSessionName, LastUsedAt: time.Now()}, nil)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.AuthName).
-			Return(&store.ValueForAuth{Name: config.AuthName, LastUsedAt: time.Now().Add(-time.Hour)}, nil)
-
-		rec, kind, err := Active(ctx, ds)
-		require.NoError(t, err)
-		assert.Equal(t, KindOAuth, kind)
-		assert.Equal(t, config.OAuthSessionName, rec.Name)
+	t.Run("nothing configured", func(t *testing.T) {
+		_, err := Select(ctx, newStore(t), "", env(nil))
+		assert.ErrorIs(t, err, ErrNoCredential)
+		assert.NotErrorIs(t, err, ErrNoActiveProfile)
 	})
 
-	t.Run("pat wins when more recently used", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		ds := mocks.NewMockStore(ctrl)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.OAuthSessionName).
-			Return(&store.ValueForAuth{Name: config.OAuthSessionName, LastUsedAt: time.Now().Add(-time.Hour)}, nil)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.AuthName).
-			Return(&store.ValueForAuth{Name: config.AuthName, LastUsedAt: time.Now()}, nil)
-
-		_, kind, err := Active(ctx, ds)
+	t.Run("profiles saved but none active", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "other", "t1", "")
+		savePAT(t, s, "work", "t2", "")
+		active, err := s.GetActiveProfile(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, KindPersonalAccessToken, kind)
+		require.NoError(t, s.DeleteProfile(ctx, active.ID))
+		_, err = Select(ctx, s, "", env(nil))
+		assert.ErrorIs(t, err, ErrNoActiveProfile)
+		assert.ErrorIs(t, err, ErrNoCredential)
 	})
 
-	t.Run("none configured returns ErrAuthNotFound", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		ds := mocks.NewMockStore(ctrl)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.OAuthSessionName).Return(nil, authdom.ErrAuthNotFound)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.AuthName).Return(nil, authdom.ErrAuthNotFound)
+	t.Run("the active profile", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "other", "t1", "")
+		savePAT(t, s, "work", "t2", "org-a")
+		sel, err := Select(ctx, s, "", env(nil))
+		require.NoError(t, err)
+		assert.Equal(t, SourceActive, sel.Info.Source)
+		assert.Equal(t, "work", sel.Info.Profile)
+		assert.Equal(t, "org-a", sel.Info.OrgID)
+	})
 
-		_, kind, err := Active(ctx, ds)
-		require.ErrorIs(t, err, authdom.ErrAuthNotFound)
-		assert.Equal(t, KindNone, kind)
+	t.Run("--profile beats environment credentials", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "ci", "t1", "")
+		sel, err := Select(ctx, s, "ci", env(map[string]string{EnvAPIToken: "from-env"}))
+		require.NoError(t, err)
+		assert.Equal(t, SourceFlag, sel.Info.Source)
+		assert.Equal(t, "ci", sel.Info.Profile)
+	})
+
+	t.Run("environment credentials beat CENSYS_PROFILE and the active profile", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "ci", "t1", "")
+		sel, err := Select(ctx, s, "", env(map[string]string{EnvAPIToken: "from-env", EnvProfile: "ci", EnvOrgID: "org-env"}))
+		require.NoError(t, err)
+		assert.Equal(t, SourceEnv, sel.Info.Source)
+		assert.Nil(t, sel.Profile)
+		assert.Equal(t, "from-env", sel.Token)
+		assert.Equal(t, "org-env", sel.Info.OrgID)
+	})
+
+	t.Run("CENSYS_PROFILE beats the active profile", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "ci", "t1", "")
+		savePAT(t, s, "active", "t2", "")
+		sel, err := Select(ctx, s, "", env(map[string]string{EnvProfile: "ci"}))
+		require.NoError(t, err)
+		assert.Equal(t, SourceProfileEnv, sel.Info.Source)
+		assert.Equal(t, "ci", sel.Info.Profile)
+	})
+
+	t.Run("an unknown profile name is an error", func(t *testing.T) {
+		_, err := Select(ctx, newStore(t), "nope", env(nil))
+		var unknown *UnknownProfileError
+		require.ErrorAs(t, err, &unknown)
+		assert.Contains(t, err.Error(), "--profile")
+
+		_, err = Select(ctx, newStore(t), "", env(map[string]string{EnvProfile: "nope"}))
+		require.ErrorAs(t, err, &unknown)
+		assert.Contains(t, err.Error(), EnvProfile)
+	})
+
+	t.Run("a service account from the environment", func(t *testing.T) {
+		sel, err := Select(ctx, newStore(t), "", env(map[string]string{EnvClientID: "id", EnvClientSecret: "secret"}))
+		require.NoError(t, err)
+		assert.Equal(t, KindServiceAccount, sel.Info.Kind)
+		assert.Equal(t, "id", sel.ClientID)
+		assert.True(t, sel.Info.IsBoundToOrg())
+		assert.False(t, sel.Info.AllowsManualOrg())
+	})
+
+	t.Run("conflicting or incomplete environment credentials are errors", func(t *testing.T) {
+		for _, vars := range []map[string]string{
+			{EnvAPIToken: "t", EnvClientID: "id", EnvClientSecret: "s"},
+			{EnvClientID: "id"},
+			{EnvClientSecret: "s"},
+		} {
+			_, err := Select(ctx, newStore(t), "", env(vars))
+			require.Error(t, err, vars)
+		}
+	})
+
+	t.Run("CENSYS_ORG_ID replaces a token profile's default organization only", func(t *testing.T) {
+		s := newStore(t)
+		savePAT(t, s, "pat", "t", "org-profile")
+		sel, err := Select(ctx, s, "pat", env(map[string]string{EnvOrgID: "org-env"}))
+		require.NoError(t, err)
+		assert.Equal(t, "org-env", sel.Info.OrgID)
+
+		_, err = s.SaveProfile(ctx, store.Profile{Name: "browser", Kind: store.ProfileKindBrowser, Credential: `{"access_token":"at","email":"me@example.com"}`, OrgID: "org-bound"}, 0)
+		require.NoError(t, err)
+		sel, err = Select(ctx, s, "browser", env(map[string]string{EnvOrgID: "org-env"}))
+		require.NoError(t, err)
+		assert.Equal(t, "org-bound", sel.Info.OrgID)
+		assert.Equal(t, "me@example.com", sel.Info.Account)
 	})
 }
 
-// AllowsManualOrg must be an allowlist: a credential kind added later has to be
-// restrictive by default rather than inheriting personal-access-token behavior.
-func TestAllowsManualOrg(t *testing.T) {
+func TestInfoScope(t *testing.T) {
 	assert.True(t, Info{Kind: KindPersonalAccessToken}.AllowsManualOrg())
-	assert.True(t, Info{Kind: KindNone}.AllowsManualOrg(), "no credential: fail on auth, not here")
-	assert.False(t, Info{Kind: KindOAuth}.AllowsManualOrg())
-	assert.False(t, Info{Kind: KindOAuth, OrgID: "org-1"}.AllowsManualOrg())
-
-	// Stand-in for a future kind (e.g. service accounts): must NOT be treated
-	// like a personal access token.
-	future := Kind(99)
-	assert.False(t, Info{Kind: future}.AllowsManualOrg())
-	assert.Equal(t, "unknown(99)", future.String())
+	assert.True(t, Info{Kind: KindNone}.AllowsManualOrg())
+	assert.False(t, Info{Kind: KindBrowser}.AllowsManualOrg())
+	assert.True(t, Info{Kind: KindBrowser}.IsBoundToFreeAccount())
+	assert.True(t, Info{Kind: KindBrowser, OrgID: "o"}.IsBoundToOrg())
+	assert.True(t, Info{Kind: KindServiceAccount}.IsBoundToOrg())
+	assert.False(t, Info{Kind: KindServiceAccount}.IsBoundToFreeAccount())
 }
 
-func TestResolve(t *testing.T) {
-	ctx := context.Background()
+func TestStoredForms(t *testing.T) {
+	cred, err := MarshalPersonalAccessToken("tok")
+	require.NoError(t, err)
+	got, err := ParsePersonalAccessToken(cred)
+	require.NoError(t, err)
+	assert.Equal(t, "tok", got)
+	_, err = ParsePersonalAccessToken(`{}`)
+	require.Error(t, err)
 
-	t.Run("oauth session yields account and org binding", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		ds := mocks.NewMockStore(ctrl)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.OAuthSessionName).
-			Return(&store.ValueForAuth{
-				Name:       config.OAuthSessionName,
-				Value:      `{"access_token":"at","email":"u@censys.com","org_id":"org-1","org_name":"Censys"}`,
-				LastUsedAt: time.Now(),
-			}, nil)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.AuthName).Return(nil, authdom.ErrAuthNotFound)
-
-		info, err := Resolve(ctx, ds)
-		require.NoError(t, err)
-		assert.Equal(t, KindOAuth, info.Kind)
-		assert.Equal(t, "u@censys.com", info.Account)
-		assert.Equal(t, "org-1", info.OrgID)
-		assert.Equal(t, "Censys", info.OrgName)
-		assert.True(t, info.IsBoundToOrg())
-		assert.False(t, info.IsBoundToFreeAccount())
-	})
-
-	t.Run("nothing configured yields KindNone without error", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		ds := mocks.NewMockStore(ctrl)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.OAuthSessionName).Return(nil, authdom.ErrAuthNotFound)
-		ds.EXPECT().GetLastUsedAuthByName(ctx, config.AuthName).Return(nil, authdom.ErrAuthNotFound)
-
-		info, err := Resolve(ctx, ds)
-		require.NoError(t, err)
-		assert.Equal(t, KindNone, info.Kind)
-	})
+	sa := ServiceAccount{ClientID: "id", ClientSecret: "secret"}
+	value, err := sa.Marshal()
+	require.NoError(t, err)
+	back, err := ParseServiceAccount(value)
+	require.NoError(t, err)
+	assert.Equal(t, sa, back)
+	_, err = ParseServiceAccount(`{"client_id":"id"}`)
+	require.Error(t, err)
 }

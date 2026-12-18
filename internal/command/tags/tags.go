@@ -36,7 +36,7 @@ Use --org-id on any subcommand to target a different organization; otherwise you
 }
 
 func (c *Command) Args() command.PositionalArgs {
-	return command.ExactArgs(0)
+	return command.SubcommandArgs()
 }
 
 func (c *Command) DefaultOutputType() command.OutputType {

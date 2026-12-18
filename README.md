@@ -10,16 +10,18 @@ The Censys CLI is available for free and paid users of the Censys Platform, with
 
 Make sure you have `cencli` [installed](#installation) and it is on your `$PATH`.
 
-1. Run this command and follow the prompts to add your Censys Platform personal access token:
+1. Log in with your browser. On the consent page, choose your organization or your free account:
 
     ```bash
-    $ censys config auth add
+    $ censys auth login
     ```
 
-2. (Optional) Run this command and follow the prompts to add your Censys Platform organization ID:
+    To use a personal access token instead, run `censys auth login --with-token` and paste the token. In CI, set `CENSYS_API_TOKEN` instead. See the [auth command docs](./docs/commands/AUTH.md).
+
+2. Check which credential and organization commands will use:
 
     ```bash
-    $ censys config org-id add
+    $ censys auth status
     ```
 
 3. That's it! You can now perform asset lookups, searches, and more with the `censys` command.
@@ -82,11 +84,11 @@ $ censys --help
 
 ### Authentication
 
-The `auth` command lets you log in to the Censys Platform with your browser (`censys auth login`). Tokens are obtained via OAuth2 and refreshed automatically. See the [auth command docs](./docs/commands/AUTH.md) for more details.
+The `auth` command saves credentials as named profiles: a browser login, a personal access token or a service account. Commands use the active profile, and `--profile` chooses another one. When `CENSYS_API_TOKEN`, or `CENSYS_CLIENT_ID` and `CENSYS_CLIENT_SECRET`, are set, commands use them instead of the active profile. See the [auth command docs](./docs/commands/AUTH.md) for more details.
 
 ### Configuration
 
-The `config` command allows you to manage your personal access tokens and organization IDs. See the [config command docs](./docs/commands/CONFIG.md) for more details.
+The `config` command prints the CLI's configuration. See the [config command docs](./docs/commands/CONFIG.md) for more details. Upgrading from v1.2? Stored credentials move into profiles on the first run, and the old `config auth` and `config org-id` commands print their replacements. See [Upgrading from v1.2](./docs/commands/AUTH.md#upgrading-from-v12).
 
 ### View
 

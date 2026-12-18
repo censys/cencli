@@ -14,7 +14,7 @@ func TestNewCencliError(t *testing.T) {
 
 	assert.NotNil(t, cencliErr)
 	assert.Contains(t, cencliErr.Error(), "base error")
-	assert.Equal(t, "Unknown Error", cencliErr.Title())
+	assert.Equal(t, "Error", cencliErr.Title())
 	assert.False(t, cencliErr.ShouldPrintUsage())
 }
 
@@ -24,7 +24,7 @@ func TestCencliError_Implementation(t *testing.T) {
 	}
 
 	assert.Equal(t, "test error", err.Error())
-	assert.Equal(t, "Unknown Error", err.Title())
+	assert.Equal(t, "Error", err.Title())
 	assert.False(t, err.ShouldPrintUsage())
 }
 
@@ -35,7 +35,7 @@ func TestCencliError_WrappedError(t *testing.T) {
 
 	assert.Contains(t, cencliErr.Error(), "wrapped")
 	assert.Contains(t, cencliErr.Error(), "inner error")
-	assert.Equal(t, "Unknown Error", cencliErr.Title())
+	assert.Equal(t, "Error", cencliErr.Title())
 }
 
 func TestCencliError_NilHandling(t *testing.T) {

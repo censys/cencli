@@ -98,14 +98,14 @@ func (c *DeleteCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *DeleteCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.yes = flags.NewBoolFlag(c.Flags(), "yes", "y", false, "skip the confirmation prompt")
 	return nil
 }
 
 func (c *DeleteCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}
@@ -180,8 +180,12 @@ func (c *DeleteCommand) resolveTagsService() cenclierrors.CencliError {
 	return nil
 }
 
-// RenderShort renders a confirmation line for the deleted tag (TTY-aware).
+// RenderShort renders a confirmation line for the deleted tag (TTY-aware),
+// unless --quiet is set.
 func (c *DeleteCommand) RenderShort() cenclierrors.CencliError {
+	if c.Config().Quiet {
+		return nil
+	}
 	line := styles.GlobalStyles.Signature.Render(fmt.Sprintf("Tag %q deleted.", c.result.TagID))
 	formatter.Println(formatter.Stdout, line)
 	return nil

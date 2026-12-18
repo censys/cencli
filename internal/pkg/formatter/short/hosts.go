@@ -46,7 +46,7 @@ func renderHostShort(host *assets.Host) string {
 
 	// Operating system
 	if os := host.OperatingSystem; os != nil {
-		out.WriteString(fmt.Sprintf("\nOperating System: %s\n", formatAttribute(*os)))
+		out.WriteString(fmt.Sprintf("\nOperating System: %s\n", formatAttribute(os)))
 	}
 
 	// Services
@@ -270,15 +270,15 @@ func renderServices(services []components.Service) string {
 }
 
 // renderServiceComponents renders software/hardware components with a limit
-func renderServiceComponents(attrs []components.Attribute, limit int) string {
+func renderServiceComponents[T any, P attributePtr[T]](attrs []T, limit int) string {
 	parts := make([]string, 0, len(attrs))
 
-	for i, attr := range attrs {
+	for i := range attrs {
 		if i >= limit {
 			parts = append(parts, "...")
 			break
 		}
-		formatted := formatAttribute(attr)
+		formatted := formatAttribute(P(&attrs[i]))
 		if formatted != "" {
 			parts = append(parts, formatted)
 		}

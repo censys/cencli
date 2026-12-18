@@ -20,22 +20,19 @@ import (
 	"github.com/censys/cencli/internal/pkg/domain/assets"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/store"
 	"github.com/censys/censys-sdk-go/models/components"
 )
 
 func TestSearchCommand(t *testing.T) {
 	testCases := []struct {
 		name    string
-		store   func(ctrl *gomock.Controller) store.Store
 		service func(ctrl *gomock.Controller) search.Service
 		args    []string
 		assert  func(t *testing.T, stdout, stderr string, err error)
 	}{
 		// Success cases - basic functionality
 		{
-			name:  "success - no fields - no org - no collection - default pagination",
-			store: newOrgLookupStore,
+			name: "success - no fields - no org - no collection - default pagination",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -66,8 +63,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with matched services",
-			store: newOrgLookupStore,
+			name: "success - with matched services",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -108,8 +104,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with fields",
-			store: newOrgLookupStore,
+			name: "success - with fields",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -140,8 +135,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with orgid",
-			store: newOrgLookupStore,
+			name: "success - with orgid",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -172,8 +166,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with collection",
-			store: newOrgLookupStore,
+			name: "success - with collection",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -204,8 +197,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with custom pagination",
-			store: newOrgLookupStore,
+			name: "success - with custom pagination",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -236,8 +228,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - all flags combined",
-			store: newOrgLookupStore,
+			name: "success - all flags combined",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -275,8 +266,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - count flag prints total_hits, not individual hits",
-			store: newOrgLookupStore,
+			name: "success - count flag prints total_hits, not individual hits",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -312,8 +302,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - count flag warns on ignored flags",
-			store: newOrgLookupStore,
+			name: "success - count flag warns on ignored flags",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -336,8 +325,7 @@ func TestSearchCommand(t *testing.T) {
 		},
 		// Pagination validation error cases
 		{
-			name:  "error - page size below minimum",
-			store: newOrgLookupStore,
+			name: "error - page size below minimum",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -348,8 +336,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - max pages below minimum",
-			store: newOrgLookupStore,
+			name: "error - max pages below minimum",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -360,8 +347,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - negative page size",
-			store: newOrgLookupStore,
+			name: "error - negative page size",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -372,8 +358,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - negative max pages",
-			store: newOrgLookupStore,
+			name: "error - negative max pages",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -385,8 +370,7 @@ func TestSearchCommand(t *testing.T) {
 		},
 		// Service layer error cases
 		{
-			name:  "error - service search failure",
-			store: newOrgLookupStore,
+			name: "error - service search failure",
 			service: func(ctrl *gomock.Controller) search.Service {
 				mockSvc := searchmocks.NewMockSearchService(ctrl)
 				mockSvc.EXPECT().Search(
@@ -406,8 +390,7 @@ func TestSearchCommand(t *testing.T) {
 		},
 		// Flag validation error cases
 		{
-			name:  "error - invalid collection id format",
-			store: newOrgLookupStore,
+			name: "error - invalid collection id format",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -418,8 +401,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - missing query argument",
-			store: newOrgLookupStore,
+			name: "error - missing query argument",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -430,8 +412,7 @@ func TestSearchCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - too many query arguments",
-			store: newOrgLookupStore,
+			name: "error - too many query arguments",
 			service: func(ctrl *gomock.Controller) search.Service {
 				return searchmocks.NewMockSearchService(ctrl)
 			},
@@ -457,7 +438,7 @@ func TestSearchCommand(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 			queryConverterSvc := tc.service(ctrl)
-			cmdContext := command.NewCommandContext(cfg, tc.store(ctrl), command.WithSearchService(queryConverterSvc))
+			cmdContext := command.NewCommandContext(cfg, storemocks.NewMockStore(ctrl), command.WithSearchService(queryConverterSvc))
 			rootCmd, err := command.RootCommandToCobra(NewSearchCommand(cmdContext))
 			require.NoError(t, err)
 
@@ -481,7 +462,7 @@ func TestSearchCommand_PartialError(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockStore := newOrgLookupStore(ctrl)
+		mockStore := storemocks.NewMockStore(ctrl)
 		mockSvc := searchmocks.NewMockSearchService(ctrl)
 
 		// Service returns partial results with error wrapped in NewPartialError
@@ -541,7 +522,7 @@ func TestSearchCommand_CountShortFormat(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockStore := newOrgLookupStore(ctrl)
+		mockStore := storemocks.NewMockStore(ctrl)
 		mockSvc := searchmocks.NewMockSearchService(ctrl)
 		mockSvc.EXPECT().Search(
 			gomock.Any(),
@@ -580,7 +561,7 @@ func TestSearchCommand_Streaming(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockStore := newOrgLookupStore(ctrl)
+		mockStore := storemocks.NewMockStore(ctrl)
 		mockSvc := searchmocks.NewMockSearchService(ctrl)
 
 		// Service returns multiple results
@@ -627,13 +608,4 @@ func TestSearchCommand_Streaming(t *testing.T) {
 		// In streaming mode, the service emits via channels, so the result.Hits is empty
 		// This test verifies that the command runs successfully with streaming mode
 	})
-}
-
-// newOrgLookupStore returns a store mock that reports no stored org-id, which is
-// what ResolveOrgID consults for a personal-access-token credential.
-func newOrgLookupStore(ctrl *gomock.Controller) store.Store {
-	ms := storemocks.NewMockStore(ctrl)
-	ms.EXPECT().GetLastUsedGlobalByName(gomock.Any(), gomock.Any()).
-		Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
-	return ms
 }
