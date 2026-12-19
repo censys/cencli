@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/aymerick/raymond v2.0.2+incompatible
-	github.com/censys/censys-sdk-go v0.27.8
+	github.com/censys/censys-sdk-go v0.28.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/huh v0.7.0
@@ -24,7 +24,7 @@ require (
 	github.com/tidwall/gjson v1.18.0
 	go.uber.org/mock v0.6.0
 	golang.org/x/oauth2 v0.36.0
-	golang.org/x/sync v0.17.0
+	golang.org/x/sync v0.23.0
 	golang.org/x/sys v0.37.0
 	golang.org/x/term v0.35.0
 	gopkg.in/yaml.v3 v3.0.1
