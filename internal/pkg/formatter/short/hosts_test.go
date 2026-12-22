@@ -173,3 +173,28 @@ Services (0):
 func strPtr(s string) *string     { return &s }
 func intPtr(i int) *int           { return &i }
 func floatPtr(f float64) *float64 { return &f }
+
+func TestRenderServiceComponents(t *testing.T) {
+	str := func(s string) *string { return &s }
+
+	t.Run("software attributes are truncated after the limit", func(t *testing.T) {
+		software := []components.SoftwareAttribute{
+			{Vendor: str("nginx"), Product: str("nginx"), Version: str("1.25")},
+			{},
+			{Vendor: str("openssl"), Product: str("openssl")},
+			{Product: str("php")},
+			{Vendor: str("ubuntu")},
+			{Product: str("jquery")},
+		}
+		got := renderServiceComponents(software, 5)
+		require.True(t, strings.HasSuffix(got, ", ..."), got)
+		require.NotContains(t, got, "Jquery")
+		require.Contains(t, got, "Nginx")
+	})
+
+	t.Run("hardware attributes render with the same rules", func(t *testing.T) {
+		hardware := []components.Attribute{{Vendor: str("cisco"), Product: str("asa")}}
+		require.Equal(t, renderServiceComponents(hardware, 5), renderComponentList(hardware))
+		require.Contains(t, renderServiceComponents(hardware, 5), "Cisco")
+	})
+}

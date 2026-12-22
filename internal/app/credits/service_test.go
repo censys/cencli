@@ -259,7 +259,7 @@ func TestCreditsService_GetOrganizationCreditDetails(t *testing.T) {
 			assert: func(t *testing.T, res OrganizationCreditDetailsResult, err cenclierrors.CencliError) {
 				require.Error(t, err)
 				require.Equal(t, OrganizationCreditDetailsResult{}, res)
-				require.Contains(t, err.Error(), "the operation's context was cancelled before it completed")
+				require.Contains(t, err.Error(), "the operation was interrupted before it completed")
 			},
 		},
 	}
@@ -470,7 +470,7 @@ func TestCreditsService_GetUserCreditDetails(t *testing.T) {
 			assert: func(t *testing.T, res UserCreditDetailsResult, err cenclierrors.CencliError) {
 				require.Error(t, err)
 				require.Equal(t, UserCreditDetailsResult{}, res)
-				require.Contains(t, err.Error(), "the operation's context was cancelled before it completed")
+				require.Contains(t, err.Error(), "the operation was interrupted before it completed")
 			},
 		},
 	}

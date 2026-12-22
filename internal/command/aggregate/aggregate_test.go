@@ -19,21 +19,18 @@ import (
 	"github.com/censys/cencli/internal/pkg/cenclierrors"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/store"
 )
 
 func TestAggregateCommand(t *testing.T) {
 	testCases := []struct {
 		name    string
-		store   func(ctrl *gomock.Controller) store.Store
 		service func(ctrl *gomock.Controller) aggregate.Service
 		args    []string
 		assert  func(t *testing.T, stdout, stderr string, err error)
 	}{
 		// Success cases - basic functionality
 		{
-			name:  "success - basic query and field - no flags",
-			store: newOrgLookupStore,
+			name: "success - basic query and field - no flags",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -58,8 +55,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with org ID flag",
-			store: newOrgLookupStore,
+			name: "success - with org ID flag",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -84,8 +80,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with collection ID flag",
-			store: newOrgLookupStore,
+			name: "success - with collection ID flag",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -107,8 +102,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with num-buckets flag",
-			store: newOrgLookupStore,
+			name: "success - with num-buckets flag",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -130,8 +124,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with count-by-level flag",
-			store: newOrgLookupStore,
+			name: "success - with count-by-level flag",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -153,8 +146,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - with filter-by-query flag",
-			store: newOrgLookupStore,
+			name: "success - with filter-by-query flag",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -176,8 +168,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - all flags combined",
-			store: newOrgLookupStore,
+			name: "success - all flags combined",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -213,8 +204,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - short flags",
-			store: newOrgLookupStore,
+			name: "success - short flags",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -245,8 +235,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Error cases - argument validation
 		{
-			name:  "error - no arguments",
-			store: newOrgLookupStore,
+			name: "error - no arguments",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -257,8 +246,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - only one argument",
-			store: newOrgLookupStore,
+			name: "error - only one argument",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -269,8 +257,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - too many arguments",
-			store: newOrgLookupStore,
+			name: "error - too many arguments",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -283,8 +270,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Error cases - flag validation
 		{
-			name:  "error - invalid org ID format",
-			store: newOrgLookupStore,
+			name: "error - invalid org ID format",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -295,8 +281,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - invalid collection ID format",
-			store: newOrgLookupStore,
+			name: "error - invalid collection ID format",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -307,8 +292,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - num-buckets too small",
-			store: newOrgLookupStore,
+			name: "error - num-buckets too small",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -319,8 +303,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - num-buckets too large",
-			store: newOrgLookupStore,
+			name: "error - num-buckets too large",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -331,8 +314,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "error - num-buckets invalid format",
-			store: newOrgLookupStore,
+			name: "error - num-buckets invalid format",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				return aggregatemocks.NewMockAggregateService(ctrl)
 			},
@@ -345,8 +327,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Error cases - service errors
 		{
-			name:  "error - service returns error",
-			store: newOrgLookupStore,
+			name: "error - service returns error",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -364,8 +345,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Edge cases - boundary values
 		{
-			name:  "success - minimum num-buckets",
-			store: newOrgLookupStore,
+			name: "success - minimum num-buckets",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -387,8 +367,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - maximum num-buckets",
-			store: newOrgLookupStore,
+			name: "success - maximum num-buckets",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -412,8 +391,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Special characters and edge cases in query/field
 		{
-			name:  "success - query with special characters",
-			store: newOrgLookupStore,
+			name: "success - query with special characters",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -435,8 +413,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - empty results",
-			store: newOrgLookupStore,
+			name: "success - empty results",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -458,8 +435,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Output format tests
 		{
-			name:  "success - output-format json outputs JSON",
-			store: newOrgLookupStore,
+			name: "success - output-format json outputs JSON",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -485,8 +461,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - output-format json short form outputs JSON",
-			store: newOrgLookupStore,
+			name: "success - output-format json short form outputs JSON",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -510,8 +485,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - default outputs short table",
-			store: newOrgLookupStore,
+			name: "success - default outputs short table",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -543,8 +517,7 @@ func TestAggregateCommand(t *testing.T) {
 
 		// Header format tests
 		{
-			name:  "success - header shows default values when flags not provided",
-			store: newOrgLookupStore,
+			name: "success - header shows default values when flags not provided",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -567,8 +540,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - header shows values when count-by-level and filter-by-query flags provided",
-			store: newOrgLookupStore,
+			name: "success - header shows values when count-by-level and filter-by-query flags provided",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -591,8 +563,7 @@ func TestAggregateCommand(t *testing.T) {
 			},
 		},
 		{
-			name:  "success - header shows count-by-level only when provided",
-			store: newOrgLookupStore,
+			name: "success - header shows count-by-level only when provided",
 			service: func(ctrl *gomock.Controller) aggregate.Service {
 				mockSvc := aggregatemocks.NewMockAggregateService(ctrl)
 				mockSvc.EXPECT().Aggregate(
@@ -630,7 +601,7 @@ func TestAggregateCommand(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 			aggregateSvc := tc.service(ctrl)
-			cmdContext := command.NewCommandContext(cfg, tc.store(ctrl), command.WithAggregateService(aggregateSvc))
+			cmdContext := command.NewCommandContext(cfg, storemocks.NewMockStore(ctrl), command.WithAggregateService(aggregateSvc))
 			rootCmd, err := command.RootCommandToCobra(NewAggregateCommand(cmdContext))
 			require.NoError(t, err)
 
@@ -639,13 +610,4 @@ func TestAggregateCommand(t *testing.T) {
 			tc.assert(t, stdout.String(), stderr.String(), cenclierrors.NewCencliError(execErr))
 		})
 	}
-}
-
-// newOrgLookupStore returns a store mock that reports no stored org-id, which is
-// what ResolveOrgID consults for a personal-access-token credential.
-func newOrgLookupStore(ctrl *gomock.Controller) store.Store {
-	ms := storemocks.NewMockStore(ctrl)
-	ms.EXPECT().GetLastUsedGlobalByName(gomock.Any(), gomock.Any()).
-		Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
-	return ms
 }

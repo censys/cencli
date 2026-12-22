@@ -207,3 +207,16 @@ func TestPositionalArgs(t *testing.T) {
 		assert.NoError(t, err)
 	})
 }
+
+func TestSubcommandArgs(t *testing.T) {
+	parent := &cobra.Command{Use: "auth"}
+	parent.AddCommand(
+		&cobra.Command{Use: "switch", Run: func(*cobra.Command, []string) {}},
+		&cobra.Command{Use: "secret", Hidden: true, Run: func(*cobra.Command, []string) {}},
+	)
+	check := SubcommandArgs()
+
+	assert.NoError(t, check(parent, nil))
+	assert.EqualError(t, check(parent, []string{"swich"}), "unknown command \"swich\" for \"auth\"\n\nDid you mean this?\n\tswitch")
+	assert.EqualError(t, check(parent, []string{"secrt"}), `unknown command "secrt" for "auth"`)
+}

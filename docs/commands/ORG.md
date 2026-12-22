@@ -12,8 +12,8 @@ $ censys org members      # list organization members
 
 Which organization these commands act on depends on how you authenticated:
 
-- **Personal access token** — a PAT is not organization-scoped, so you choose: the stored organization ID by default, or `--org-id` per subcommand. To store a default, run `censys config org-id add`.
-- **OAuth login (`censys auth login`)** — the organization is fixed by what that login was authorized for. Stored organization IDs are ignored and `--org-id` fails with an error; run `censys auth logout` and log in again to target a different organization. See [Organization context](AUTH.md#organization-context).
+- **Personal access token**: a token is not organization-scoped. Commands use the profile's default organization, which `censys auth set-org` sets. `--org-id` chooses another organization for one command.
+- **Browser login or service account**: the organization is fixed by the credential, and `--org-id` fails with an error. To act on another organization, log in to it with another profile. See [Choosing the organization](AUTH.md#choosing-the-organization).
 
 ## Subcommands
 
@@ -29,7 +29,7 @@ $ censys org credits --output-format json # output as JSON
 
 #### Flags
 
-**`--org-id`, `-o`**: Override the configured organization ID. Personal access tokens only — see the note above.
+**`--org-id`, `-o`**: Choose the organization for this command. Personal access tokens only, as described above.
 
 **Type:** `string` (UUID format)  
 **Default:** Uses the configured organization ID
@@ -46,7 +46,7 @@ $ censys org details --output-format json # output as JSON
 
 #### Flags
 
-**`--org-id`, `-o`**: Override the configured organization ID. Personal access tokens only — see the note above.
+**`--org-id`, `-o`**: Choose the organization for this command. Personal access tokens only, as described above.
 
 **Type:** `string` (UUID format)  
 **Default:** Uses the configured organization ID
@@ -64,7 +64,7 @@ $ censys org members --output-format json # output as JSON
 
 #### Flags
 
-**`--org-id`, `-o`**: Override the configured organization ID. Personal access tokens only — see the note above.
+**`--org-id`, `-o`**: Choose the organization for this command. Personal access tokens only, as described above.
 
 **Type:** `string` (UUID format)  
 **Default:** Uses the configured organization ID

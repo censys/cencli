@@ -22,18 +22,20 @@ func NewConfigCommand(cmdContext *command.Context) *Command {
 }
 
 func (c *Command) Use() string   { return "config" }
-func (c *Command) Short() string { return "Manage configuration" }
-func (c *Command) Long() string  { return "Manage configuration" }
+func (c *Command) Short() string { return "Show configuration" }
+func (c *Command) Long() string {
+	return "Show the CLI's configuration. Credentials are managed with 'censys auth'."
+}
 
 func (c *Command) Init() error {
 	return c.AddSubCommands(
-		newAuthCommand(c.Context),
-		newOrganizationIDCommand(c.Context),
 		newPrintCommand(c.Context),
+		newMovedAuthCommand(c.Context),
+		newMovedOrgIDCommand(c.Context),
 	)
 }
 
-func (c *Command) Args() command.PositionalArgs { return command.ExactArgs(0) }
+func (c *Command) Args() command.PositionalArgs { return command.SubcommandArgs() }
 
 func (c *Command) DefaultOutputType() command.OutputType {
 	return command.OutputTypeShort

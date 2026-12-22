@@ -29,6 +29,17 @@ func NewClientError(err error) ClientError {
 	if errors.As(err, &genericErr) {
 		return NewCensysClientGenericError(genericErr)
 	}
+	// A response the SDK could not decode, such as a non-JSON 401, still
+	// carries its status code.
+	var validationErr *sdkerrors.ResponseValidationError
+	if errors.As(err, &validationErr) {
+		return NewCensysClientGenericError(&sdkerrors.SDKError{
+			Message:     validationErr.Message,
+			StatusCode:  validationErr.StatusCode,
+			Body:        validationErr.Body,
+			RawResponse: validationErr.RawResponse,
+		})
+	}
 	if errors.Is(err, context.Canceled) {
 		return wrapCencliError(cenclierrors.NewInterruptedError())
 	}
@@ -346,7 +357,7 @@ type ClientNotConfiguredError interface {
 	cenclierrors.CencliError
 }
 
-type censysClientNotConfiguredError struct{}
+type censysClientNotConfiguredError struct{ noActiveProfile bool }
 
 var _ ClientNotConfiguredError = &censysClientNotConfiguredError{}
 
@@ -354,11 +365,23 @@ func NewCensysClientNotConfiguredError() ClientNotConfiguredError {
 	return &censysClientNotConfiguredError{}
 }
 
+// NewNoActiveProfileError is returned when profiles are saved but none is
+// active.
+func NewNoActiveProfileError() ClientNotConfiguredError {
+	return &censysClientNotConfiguredError{noActiveProfile: true}
+}
+
 func (e *censysClientNotConfiguredError) Error() string {
-	return "The API client is not configured. Run 'censys auth login' to log in, or 'censys config auth add' to add a personal access token."
+	if e.noActiveProfile {
+		return "No profile is active. Run 'censys auth switch <profile>' to choose one, or 'censys auth list' to see your profiles."
+	}
+	return "No credential is configured. Run 'censys auth login' to log in with your browser, or 'censys auth login --with-token' to add a personal access token."
 }
 
 func (e *censysClientNotConfiguredError) Title() string {
+	if e.noActiveProfile {
+		return "No Active Profile"
+	}
 	return "Censys Client Not Configured"
 }
 

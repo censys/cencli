@@ -31,7 +31,6 @@ import (
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/flags"
 	"github.com/censys/cencli/internal/pkg/formatter"
-	"github.com/censys/cencli/internal/store"
 )
 
 func TestCenseyeCommand(t *testing.T) {
@@ -846,7 +845,7 @@ func TestCenseyeCommand(t *testing.T) {
 			defer ctrl.Finish()
 			viewSvc := tc.viewSvc(ctrl)
 			censeyeSvc := tc.censeyeSvc(ctrl)
-			cmdContext := command.NewCommandContext(cfg, newOrgLookupStore(ctrl), command.WithViewService(viewSvc), command.WithCenseyeService(censeyeSvc))
+			cmdContext := command.NewCommandContext(cfg, storemocks.NewMockStore(ctrl), command.WithViewService(viewSvc), command.WithCenseyeService(censeyeSvc))
 			rootCmd, err := command.RootCommandToCobra(NewCenseyeCommand(cmdContext))
 			require.NoError(t, err)
 
@@ -863,12 +862,3 @@ func TestCenseyeCommand(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
-
-// newOrgLookupStore returns a store mock that reports no stored org-id, which is
-// what ResolveOrgID consults for a personal-access-token credential.
-func newOrgLookupStore(ctrl *gomock.Controller) store.Store {
-	ms := storemocks.NewMockStore(ctrl)
-	ms.EXPECT().GetLastUsedGlobalByName(gomock.Any(), gomock.Any()).
-		Return((*store.ValueForGlobal)(nil), store.ErrGlobalNotFound).AnyTimes()
-	return ms
-}

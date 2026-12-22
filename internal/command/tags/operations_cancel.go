@@ -78,13 +78,13 @@ func (c *OperationsCancelCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *OperationsCancelCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	return nil
 }
 
 func (c *OperationsCancelCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

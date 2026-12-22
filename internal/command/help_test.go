@@ -120,12 +120,12 @@ func TestStyledFlagUsages_MatchesPflagOutput(t *testing.T) {
 			// Get output from pflag's FlagUsages
 			pflagOutput := fs.FlagUsages()
 
-			// Get output from our vendored styledFlagUsages
-			vendoredOutput := styledFlagUsages(fs)
+			// Get output from our vendored StyledFlagUsages
+			vendoredOutput := StyledFlagUsages(fs)
 
 			// They should be identical
 			assert.Equal(t, pflagOutput, vendoredOutput,
-				"styledFlagUsages output should match pflag.FlagUsages output exactly")
+				"StyledFlagUsages output should match pflag.FlagUsages output exactly")
 		})
 	}
 }

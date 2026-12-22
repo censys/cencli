@@ -26,8 +26,8 @@ $ censys tags operations cancel my-tag <op-id> # stop a running bulk job
 
 Every `tags` subcommand accepts **`--org-id`, `-o`** (type `string`, UUID format). Which organization the commands act on depends on how you authenticated:
 
-- **Personal access token** — a PAT is not organization-scoped, so you choose: the stored organization ID by default, or `--org-id` per subcommand. To store a default, run `censys config org-id add` (see the [config command docs](./CONFIG.md)).
-- **OAuth login (`censys auth login`)** — the organization is fixed by what that login was authorized for. Stored organization IDs are ignored and `--org-id` fails with an error; run `censys auth logout` and log in again to target a different organization. See [Organization context](AUTH.md#organization-context).
+- **Personal access token**: a token is not organization-scoped. Commands use the profile's default organization, which `censys auth set-org` sets. `--org-id` chooses another organization for one command, and `--no-org` uses your free account.
+- **Browser login or service account**: the organization is fixed by the credential, and `--org-id` and `--no-org` fail with an error. To act on another organization, log in to it with another profile. See [Choosing the organization](AUTH.md#choosing-the-organization).
 
 To see global flags and how they affect these commands, see the [global configuration docs](../GLOBAL_CONFIGURATION.md).
 

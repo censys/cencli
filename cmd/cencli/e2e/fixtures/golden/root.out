@@ -8,10 +8,10 @@ Get started by exploring the available commands below.
 
 Available Commands:
   aggregate   Aggregate results for a Platform search query
-  auth        Log in and manage your Censys credentials
+  auth        Log in and manage saved profiles
   censeye     Analyze a host and generate pivotable queries with rarity bounds
   completion  Generate shell completion scripts
-  config      Manage configuration
+  config      Show configuration
   credits     Display credit details for your Censys account
   enrich      Enrich host IPs with curated Censys data for high-volume SOC lookups
   history     Retrieve historical data for hosts, web properties, and certificates
@@ -21,6 +21,16 @@ Available Commands:
   tags        Manage tags and tag assignments for your organization
   version     Print version information
   view        Retrieve information about hosts, certificates, and web properties
+
+Global Flags:
+      --debug                   enable debug logging
+      --no-color                disable ANSI colors and styles
+      --no-spinner              disable spinner during operations
+  -O, --output-format string    output format (json|yaml|tree|short|template) (default "json")
+      --profile string          profile to use, or to save with 'auth login'
+  -q, --quiet                   suppress non-essential output
+  -S, --streaming               enable streaming output mode (NDJSON) for commands that support it
+      --timeout-http duration   per-request timeout for HTTP requests (e.g. 10s, 1m) - use 0 to disable
 
 Run "censys [command] --help" for help with a specific command.
 

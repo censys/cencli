@@ -9,14 +9,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 )
 
 const (
@@ -43,6 +47,7 @@ const (
 	authorizePath = "/oauth2/auth"
 	tokenPath     = "/oauth2/token"
 	revokePath    = "/oauth2/revoke"
+	userinfoPath  = "/userinfo"
 )
 
 // Config describes the client parameters for a flow. The authorization server
@@ -234,4 +239,52 @@ func wrapTokenError(err error) error {
 		}
 	}
 	return err
+}
+
+// ServiceAccountScope is the scope a service account requests.
+const ServiceAccountScope = "censys.api"
+
+// ServiceAccountToken requests an access token for a service account with the
+// client credentials grant.
+func (c *Client) ServiceAccountToken(ctx context.Context, clientID, clientSecret string) (*oauth2.Token, error) {
+	cfg := clientcredentials.Config{
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		TokenURL:     c.issuer + tokenPath,
+		Scopes:       []string{ServiceAccountScope},
+		AuthStyle:    oauth2.AuthStyleInHeader,
+	}
+	tok, err := cfg.Token(c.httpContext(ctx))
+	if err != nil {
+		return nil, wrapTokenError(err)
+	}
+	return tok, nil
+}
+
+// UserInfoOrgID returns the org_id that the issuer's userinfo endpoint reports
+// for an access token, or an error if it reports none.
+func (c *Client) UserInfoOrgID(ctx context.Context, accessToken string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.issuer+userinfoPath, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to call userinfo: %w", err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("userinfo returned HTTP %d", resp.StatusCode)
+	}
+	var claims struct {
+		OrgID string `json:"org_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&claims); err != nil {
+		return "", fmt.Errorf("failed to read userinfo: %w", err)
+	}
+	if _, err := uuid.Parse(claims.OrgID); err != nil {
+		return "", errors.New("the authorization server did not report an organization for this service account")
+	}
+	return claims.OrgID, nil
 }

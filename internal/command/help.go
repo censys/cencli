@@ -87,11 +87,11 @@ func usageTemplate(cmd *cobra.Command, examples []string) string {
 
 	if hasAvailableFlags(localFlags) {
 		b.WriteString("\n" + styles.GlobalStyles.Info.Render("Flags:") + "\n")
-		b.WriteString(styledFlagUsages(localFlags))
+		b.WriteString(StyledFlagUsages(localFlags))
 	}
 	if hasAvailableFlags(globalFlags) {
 		b.WriteString("\n" + styles.GlobalStyles.Info.Render("Global Flags:") + "\n")
-		b.WriteString(styledFlagUsages(globalFlags))
+		b.WriteString(StyledFlagUsages(globalFlags))
 	}
 	if cmd.HasHelpSubCommands() {
 		b.WriteString("\n" + styles.GlobalStyles.Info.Render("Additional help topics:") + "\n")
@@ -238,9 +238,9 @@ func hasAvailableFlags(fs *pflag.FlagSet) bool {
 // since there's no way to add styling to the output.
 // =============================================================================
 
-// styledFlagUsages returns flag usage information with styling applied.
+// StyledFlagUsages returns flag usage information with styling applied.
 // Designed to be identical to pflag.FlagUsagesWrapped(0).
-func styledFlagUsages(f *pflag.FlagSet) string {
+func StyledFlagUsages(f *pflag.FlagSet) string {
 	buf := new(bytes.Buffer)
 
 	lines := make([]string, 0)

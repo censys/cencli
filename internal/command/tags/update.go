@@ -85,7 +85,7 @@ func (c *UpdateCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *UpdateCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.name = flags.NewStringFlag(c.Flags(), false, "name", "", "", "a new name for the tag")
 	c.flags.privacy = flags.NewStringFlag(c.Flags(), false, "privacy", "", "", "tag visibility (private, shared)")
 	c.flags.description = flags.NewStringFlag(c.Flags(), false, "description", "", "", "a new description for the tag")
@@ -95,7 +95,7 @@ func (c *UpdateCommand) Init() error {
 
 func (c *UpdateCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

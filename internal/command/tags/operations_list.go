@@ -91,7 +91,7 @@ func (c *OperationsListCommand) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *OperationsListCommand) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.opType = flags.NewStringFlag(c.Flags(), false, "type", "", "", "filter by operation type (bulk_create, bulk_delete)")
 	c.flags.status = flags.NewStringFlag(c.Flags(), false, "status", "", "",
 		"filter by status (pending, running, succeeded, limit_reached, failed, cancelled)")
@@ -121,7 +121,7 @@ func (c *OperationsListCommand) Init() error {
 
 func (c *OperationsListCommand) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
 	var err cenclierrors.CencliError
-	c.orgID, err = c.flags.orgID.Value()
+	c.orgID, err = c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}

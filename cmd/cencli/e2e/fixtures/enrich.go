@@ -12,7 +12,7 @@ import (
 )
 
 // testOrgID is a syntactically-valid org ID used by the no-auth validation
-// fixtures so they exercise input validation rather than the missing-org path.
+// fixtures so they exercise input validation rather than the no-credential path.
 const testOrgID = "550e8400-e29b-41d4-a716-446655440001"
 
 var enrichFixtures = []Fixture{
@@ -55,17 +55,16 @@ var enrichFixtures = []Fixture{
 		},
 	},
 	{
-		// Enrichment requires an org; with no --org-id and no configured org the
-		// command must fail before making any request.
-		Name:      "missing-org",
+		// With no credential, the command must fail before making any request.
+		Name:      "no-credential",
 		Args:      []string{"8.8.8.8"},
-		ExitCode:  2,
+		ExitCode:  1,
 		Timeout:   1 * time.Second,
 		NeedsAuth: false,
 		Assert: func(t *testing.T, stdout, stderr []byte) {
 			lines := strings.Split(string(stderr), "\n")
 			require.NotEmpty(t, lines)
-			assert.Equal(t, "[No Organization ID]", lines[0])
+			assert.Equal(t, "[Censys Client Not Configured]", lines[0])
 		},
 	},
 	// ================================================

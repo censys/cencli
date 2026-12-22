@@ -46,7 +46,7 @@ func (e *cencliError) Unwrap() error {
 }
 
 func (e *cencliError) Title() string {
-	return "Unknown Error"
+	return "Error"
 }
 
 func (e *cencliError) ShouldPrintUsage() bool {
@@ -128,7 +128,7 @@ func NewInterruptedError() CencliError {
 type interruptedError struct{}
 
 func (e *interruptedError) Error() string {
-	return "the operation's context was cancelled before it completed"
+	return "the operation was interrupted before it completed"
 }
 
 func (e *interruptedError) Title() string {
@@ -213,7 +213,7 @@ func IsInterrupted(err error) bool {
 type noOrgIDError struct{}
 
 func (e *noOrgIDError) Error() string {
-	return "no organization ID available. Pass --org-id, or run 'censys config org-id add' to store a default"
+	return "no organization ID available. Pass --org-id, or run 'censys auth set-org <id>' to store a default for this profile"
 }
 
 func (e *noOrgIDError) Title() string {
@@ -230,66 +230,58 @@ func NewNoOrgIDError() CencliError {
 
 type organizationRequiredError struct {
 	cmdPath string
-	scope   string
+	binding string
 }
 
 func (e *organizationRequiredError) Error() string {
-	return e.cmdPath + " uses an organization API, which only organization-scoped credentials can access. " +
-		"Your current log in is scoped to " + e.scope + ". " +
-		"To access an organization, authenticate to it. " +
-		"(run 'censys auth logout' then 'censys auth login' and scope access to that organization)."
+	return e.cmdPath + " needs an organization. " + e.binding + " " +
+		"To use an organization, run 'censys auth login --profile <name>' and choose one, or use a personal access token."
 }
 
 func (e *organizationRequiredError) Title() string { return "Organization Required" }
 
 func (e *organizationRequiredError) ShouldPrintUsage() bool { return false }
 
-// NewOrganizationRequiredError is returned when an organization-scoped command
-// runs with a credential locked to the user's free account. cmdPath is the
-// invoked command (e.g. "censys enrich") and scope is a clause describing the
-// credential, e.g. "your OAuth login is scoped to your free account".
-func NewOrganizationRequiredError(cmdPath, scope string) CencliError {
-	return &organizationRequiredError{cmdPath: cmdPath, scope: scope}
+// NewOrganizationRequiredError is returned when a command that needs an
+// organization runs with a credential bound to the user's free account. cmdPath
+// is the invoked command (e.g. "censys enrich") and binding is a sentence that
+// says what the credential is bound to.
+func NewOrganizationRequiredError(cmdPath, binding string) CencliError {
+	return &organizationRequiredError{cmdPath: cmdPath, binding: binding}
 }
 
 type freeAccountRequiredError struct {
 	cmdPath     string
-	scope       string
+	binding     string
 	alternative string
 }
 
 func (e *freeAccountRequiredError) Error() string {
-	msg := e.cmdPath + " uses a free-account API, which only free-account credentials can access. " +
-		"Your current log in is scoped to " + e.scope + ". "
+	msg := e.cmdPath + " works only with your free account. " + e.binding + " "
 	if e.alternative != "" {
-		// e.g. "To view your organization's credits run 'censys org credits'"
-		msg += e.alternative + " or to read your free user account, authenticate to that."
-	} else {
-		msg += "To read your free user account, authenticate to that."
+		msg += e.alternative + " "
 	}
-	return msg + " (run 'censys auth logout' then 'censys auth login' and scope access to your free account)."
+	return msg + "To use your free account, run 'censys auth login --profile <name>' and choose it, or use a personal access token."
 }
 
-func (e *freeAccountRequiredError) Title() string { return "Free User Account Required" }
+func (e *freeAccountRequiredError) Title() string { return "Free Account Required" }
 
 func (e *freeAccountRequiredError) ShouldPrintUsage() bool { return false }
 
 // NewFreeAccountRequiredError is returned when a free-account-only command runs
-// with a credential locked to an organization. cmdPath is the invoked command,
-// scope describes the credential, and alternative is an optional sentence
-// pointing at the organization equivalent of the command.
-func NewFreeAccountRequiredError(cmdPath, scope, alternative string) CencliError {
-	return &freeAccountRequiredError{cmdPath: cmdPath, scope: scope, alternative: alternative}
+// with a credential bound to an organization. cmdPath is the invoked command,
+// binding is a sentence that says what the credential is bound to, and
+// alternative is an optional sentence that points at the organization's
+// equivalent command.
+func NewFreeAccountRequiredError(cmdPath, binding, alternative string) CencliError {
+	return &freeAccountRequiredError{cmdPath: cmdPath, binding: binding, alternative: alternative}
 }
 
-type orgIDNotApplicableError struct{ scope string }
+type orgIDNotApplicableError struct{ binding string }
 
 func (e *orgIDNotApplicableError) Error() string {
-	return "--org-id only applies to personal access tokens, the one credential that is not " +
-		"organization-scoped. Your current log in is scoped to " + e.scope + ", so the organization " +
-		"cannot be chosen per request. To target a different organization, authenticate to it " +
-		"(run 'censys auth logout' then 'censys auth login' and scope access to that organization), " +
-		"or switch to a personal access token with 'censys config auth activate <id>'."
+	return "--org-id and --no-org apply only to personal access tokens. " + e.binding + " " +
+		"To use another organization, run 'censys auth login --profile <name>' and choose it, or use a personal access token."
 }
 
 func (e *orgIDNotApplicableError) Title() string {
@@ -300,11 +292,23 @@ func (e *orgIDNotApplicableError) ShouldPrintUsage() bool {
 	return true
 }
 
-// NewOrgIDNotApplicableError is returned when --org-id is supplied while the
-// active credential carries its own organization binding, so the flag (a
-// personal-access-token concept) cannot apply. scope is a clause describing what
-// the credential is bound to, e.g. "Your OAuth login is scoped to organization
-// [Censys]".
-func NewOrgIDNotApplicableError(scope string) CencliError {
-	return &orgIDNotApplicableError{scope: scope}
+// NewOrgIDNotApplicableError is returned when --org-id or --no-org is passed
+// with a credential bound to one organization or the free account. binding is
+// a sentence that says what the credential is bound to.
+func NewOrgIDNotApplicableError(binding string) CencliError {
+	return &orgIDNotApplicableError{binding: binding}
+}
+
+type commandMovedError struct{ detail string }
+
+func (e *commandMovedError) Error() string { return e.detail }
+
+func (e *commandMovedError) Title() string { return "Command Moved" }
+
+func (e *commandMovedError) ShouldPrintUsage() bool { return false }
+
+// NewCommandMovedError is returned by a removed command. detail names the
+// commands that replace it.
+func NewCommandMovedError(detail string) CencliError {
+	return &commandMovedError{detail: detail}
 }

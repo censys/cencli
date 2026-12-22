@@ -36,7 +36,7 @@ Scanning requires an organization (Enterprise). A rescan costs 10 credits per ac
 }
 
 func (c *Command) Args() command.PositionalArgs {
-	return command.ExactArgs(0)
+	return command.SubcommandArgs()
 }
 
 func (c *Command) DefaultOutputType() command.OutputType {

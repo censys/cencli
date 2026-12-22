@@ -702,7 +702,7 @@ var tagsFixtures = []Fixture{
 		Timeout:   1 * time.Second,
 		NeedsAuth: false,
 		Assert: func(t *testing.T, stdout, stderr []byte) {
-			assert.Contains(t, string(stderr), "accepts 0 arg")
+			assert.Contains(t, string(stderr), `unknown command "my-tag" for "censys tags operations"`)
 		},
 	},
 	{

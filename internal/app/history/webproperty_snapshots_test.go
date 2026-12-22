@@ -150,7 +150,7 @@ func TestGetWebPropertySnapshots(t *testing.T) {
 						{
 							Hostname: strPtr("test.com"),
 							Port:     intPtr(80),
-							Software: []components.Attribute{{}},
+							Software: []components.SoftwareAttribute{{}},
 						},
 					},
 					Metadata: client.Metadata{

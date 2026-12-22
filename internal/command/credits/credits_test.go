@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,11 +14,13 @@ import (
 	"go.uber.org/mock/gomock"
 
 	creditsmocks "github.com/censys/cencli/gen/app/credits/mocks"
+	clientmocks "github.com/censys/cencli/gen/client/mocks"
 	storemocks "github.com/censys/cencli/gen/store/mocks"
 	"github.com/censys/cencli/internal/app/credits"
 	"github.com/censys/cencli/internal/command"
 	"github.com/censys/cencli/internal/config"
 	"github.com/censys/cencli/internal/pkg/cenclierrors"
+	"github.com/censys/cencli/internal/pkg/credential"
 	"github.com/censys/cencli/internal/pkg/domain/responsemeta"
 	"github.com/censys/cencli/internal/pkg/formatter"
 	"github.com/censys/cencli/internal/store"
@@ -168,6 +171,42 @@ func TestCreditsCommand(t *testing.T) {
 			rootCmd.SetArgs(tc.args)
 			execErr := rootCmd.Execute()
 			tc.assert(t, stdout.String(), stderr.String(), cenclierrors.NewCencliError(execErr))
+		})
+	}
+}
+
+func TestCreditsNotesTheDefaultOrganization(t *testing.T) {
+	const note = "censys org credits"
+	for name, tc := range map[string]struct {
+		orgID, quiet string
+		wantNote     bool
+	}{
+		"default organization": {"11111111-2222-3333-4444-555555555555", "false", true},
+		"quiet":                {"11111111-2222-3333-4444-555555555555", "true", false},
+		"no organization":      {"", "false", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			viper.Reset()
+			t.Setenv("CENCLI_QUIET", tc.quiet)
+			cfg, err := config.New(t.TempDir())
+			require.NoError(t, err)
+			var stdout, stderr bytes.Buffer
+			formatter.Stdout, formatter.Stderr = &stdout, &stderr
+
+			ctrl := gomock.NewController(t)
+			svc := creditsmocks.NewMockCreditsService(ctrl)
+			svc.EXPECT().GetUserCreditDetails(gomock.Any()).Return(credits.UserCreditDetailsResult{}, nil)
+			cli := clientmocks.NewMockClient(ctrl)
+			cli.EXPECT().CredentialInfo().Return(credential.Info{Kind: credential.KindPersonalAccessToken, OrgID: tc.orgID}).AnyTimes()
+
+			cmdContext := command.NewCommandContext(cfg, storemocks.NewMockStore(ctrl), command.WithCreditsService(svc))
+			cmdContext.SetCensysClient(cli)
+			rootCmd, err := command.RootCommandToCobra(NewCreditsCommand(cmdContext))
+			require.NoError(t, err)
+			rootCmd.SetArgs(nil)
+			require.NoError(t, rootCmd.Execute())
+			require.Equal(t, tc.wantNote, strings.Contains(stderr.String(), note))
+			require.NotContains(t, stdout.String(), note)
 		})
 	}
 }

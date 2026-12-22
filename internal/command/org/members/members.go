@@ -82,10 +82,7 @@ func (c *Command) Examples() []string {
 }
 
 func (c *Command) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(
-		c.Flags(),
-		"",
-	)
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), false)
 	c.flags.interactive = flags.NewBoolFlag(
 		c.Flags(),
 		"interactive",

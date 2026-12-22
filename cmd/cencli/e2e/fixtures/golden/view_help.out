@@ -20,6 +20,7 @@ Flags:
       --at-time string      view data as of this time (certificates not supported)
   -h, --help                help for view
   -i, --input-file string   file to read the assets from. Overrides the positional argument.
+      --no-org              use your free account instead of an organization (personal access tokens only)
   -o, --org-id string       organization ID to target (personal access tokens only)
 
 Global Flags:
@@ -27,6 +28,7 @@ Global Flags:
       --no-color                disable ANSI colors and styles
       --no-spinner              disable spinner during operations
   -O, --output-format string    output format (json|yaml|tree|short|template) (default "json")
+      --profile string          profile to use, or to save with 'auth login'
   -q, --quiet                   suppress non-essential output
   -S, --streaming               enable streaming output mode (NDJSON) for commands that support it
       --timeout-http duration   per-request timeout for HTTP requests (e.g. 10s, 1m) - use 0 to disable

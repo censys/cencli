@@ -87,7 +87,7 @@ func (c *Command) Examples() []string {
 }
 
 func (c *Command) Init() error {
-	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), "")
+	c.flags.orgID = flags.NewOrgIDFlag(c.Flags(), true)
 	c.flags.inputFile = flags.NewFileFlag(
 		c.Flags(),
 		false,
@@ -141,18 +141,11 @@ func (c *Command) SupportedOutputTypes() []command.OutputType {
 }
 
 func (c *Command) PreRun(cmd *cobra.Command, args []string) cenclierrors.CencliError {
-	var err cenclierrors.CencliError
-	flagOrgID, err := c.flags.orgID.Value()
+	orgID, err := c.ResolveOrgIDFlag(c.flags.orgID)
 	if err != nil {
 		return err
 	}
-	// Route through the credential-aware resolver: --org-id applies only to
-	// personal access tokens, so this rejects it when the credential defines the
-	// organization itself, and otherwise supplies the credential's organization.
-	c.orgID, err = c.ResolveOrgID(cmd.Context(), flagOrgID)
-	if err != nil {
-		return err
-	}
+	c.orgID = orgID
 	// validate the hostID
 	var providedAssets []string
 	if c.flags.inputFile.IsSet() {
