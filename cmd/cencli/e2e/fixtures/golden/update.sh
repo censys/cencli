@@ -42,6 +42,8 @@ echo "Updating golden fixtures..."
 "$BINARY" scan --help > scan_help.out
 "$BINARY" scan rescan --help > scan_rescan_help.out
 "$BINARY" scan get --help > scan_get_help.out
+"$BINARY" favicon --help > favicon_help.out
+"$BINARY" favicon search --help > favicon_search_help.out
 "$BINARY" > root.out
 
 echo "✅ All golden fixtures updated"

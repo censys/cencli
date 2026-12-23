@@ -61,4 +61,8 @@ var (
 	ScanRescanHelpStdout []byte
 	//go:embed scan_get_help.out
 	ScanGetHelpStdout []byte
+	//go:embed favicon_help.out
+	FaviconHelpStdout []byte
+	//go:embed favicon_search_help.out
+	FaviconSearchHelpStdout []byte
 )
